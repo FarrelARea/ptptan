@@ -1,0 +1,202 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>PARTY BANDUNG — PTPT Party</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="assets/style.css" />
+</head>
+<body>
+
+  <!-- Topbar -->
+  <header class="topbar">
+    <a class="icon-btn" href="index.html"><i data-lucide="arrow-left"></i></a>
+    <span class="brand">PTPT<span style="color:#E879F9">·</span><em>PARTY</em></span>
+    <div class="spacer"></div>
+    <span class="meta mono">BANDUNG · AUG 04</span>
+    <button class="icon-btn" onclick="navigator.clipboard?.writeText(location.href);toast('Link event disalin 🔗','ok')" title="Share"><i data-lucide="share-2"></i></button>
+  </header>
+
+  <main class="app">
+
+    <!-- Event hero -->
+    <section class="event-hero">
+      <h1>🎧 PARTY BANDUNG</h1>
+      <div class="kick">
+        <span class="badge badge--cyan"><i data-lucide="map-pin" width="12" height="12"></i> Brotherhood Bunker</span>
+        <span class="badge badge--cyan"><i data-lucide="calendar" width="12" height="12"></i> Tue, Aug 04, 2026</span>
+        <span class="badge badge--warn"><i data-lucide="clock" width="12" height="12"></i> 21.00 WIB</span>
+      </div>
+      <div class="price-row">
+        <span class="full">Rp 175.000 <small style="font-size:12px;color:var(--text-muted);font-weight:400">/ person</small></span>
+        <span class="dp">Min DP Rp 100.000</span>
+      </div>
+      <p class="terms"><b>Inclusions:</b> 2 Bottle + Mixer · Free Flow Mineral &nbsp;|&nbsp; <b>Terms:</b> gelombang masuk, no cancel &lt;24 jam, include gate fee</p>
+    </section>
+
+    <!-- Seat map (rendered by app.js from docs D.2.1) -->
+    <section id="seatmap" class="seatmap"></section>
+
+    <!-- Legend + occupancy -->
+    <div class="card legend">
+      <span class="item"><i class="dot dot--available"></i> Open</span>
+      <span class="item"><i class="dot dot--locked"></i> Locked</span>
+      <span class="item"><i class="dot dot--booked"></i> Booked</span>
+      <span class="item"><i class="dot dot--secret"></i> Secret</span>
+      <span class="occ" id="occ-text">0/30 seats filled</span>
+    </div>
+    <div class="occ-bar" style="margin:2px 0 18px"><i id="occ-fill" style="width:0%"></i></div>
+
+    <p style="text-align:center;color:var(--text-muted);font-size:12px">
+      Mockup statis — status seat berubah otomatis (simulasi realtime). <a href="admin.html">Dashboard host →</a>
+    </p>
+  </main>
+
+  <!-- Sticky bottom bar -->
+  <div class="bottom-bar">
+    <div class="summary">
+      <span class="seat-pick" id="bottom-hint">Pick a seat to continue</span>
+      <span class="price" id="bottom-price">—</span>
+    </div>
+    <button id="bottom-cta" class="btn btn--primary">Pilih Kursi</button>
+  </div>
+
+  <!-- Checkout bottom sheet -->
+  <div id="sheet-scrim" class="sheet-scrim"></div>
+  <div id="sheet" class="sheet" aria-hidden="true">
+    <div class="handle"></div>
+
+    <div class="sheet__head">
+      <h3>Pilih Kursi</h3>
+      <span class="seat-tag mono" id="sheet-seat">SOFA 1 · Seat 03</span>
+    </div>
+
+    <!-- FORM VIEW -->
+    <div id="sheet-form">
+      <form id="hold-form" class="sheet__body">
+        <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
+          <span class="badge badge--lime">Full <span id="sheet-price-full">Rp 175.000</span></span>
+          <span class="badge badge--cyan">Min DP <span id="sheet-price-dp">Rp 100.000</span></span>
+        </div>
+
+        <div class="field">
+          <label for="name-input">Nama lengkap</label>
+          <input id="name-input" type="text" placeholder="cth: Rina Maharani" autocomplete="name" />
+        </div>
+
+        <div class="field">
+          <label for="wa-input">No. WhatsApp</label>
+          <input id="wa-input" type="tel" inputmode="tel" placeholder="+62 812 3456 7890" autocomplete="tel" />
+          <div class="sub">E-ticket & QR e-pass dikirim ke nomor ini.</div>
+        </div>
+
+        <div>
+          <div style="font-size:12px;font-weight:600;color:var(--text-secondary);text-transform:uppercase;letter-spacing:.03em;margin-bottom:8px">Pembayaran</div>
+          <div class="pay-options">
+            <div class="pay-option sel" data-type="dp">
+              <span class="radio"></span>
+              <span class="txt"><b>Minimum DP</b><span>Lock seat dulu, sisa bayar belakangan</span></span>
+              <span class="amt">Rp 100.000<small>DP</small></span>
+            </div>
+            <div class="pay-option" data-type="full">
+              <span class="radio"></span>
+              <span class="txt"><b>Full Payment</b><span>Langsung lunas, no follow-up</span></span>
+              <span class="amt">Rp 175.000<small>Full</small></span>
+            </div>
+          </div>
+        </div>
+
+        <div class="toggle-row">
+          <label class="switch">
+            <input id="secret-toggle" type="checkbox" />
+            <span class="track"></span><span class="knob"></span>
+          </label>
+          <span class="info"><b>Secret Mode 🕵️</b><span>Tampil sebagai <b>Secret ✅</b> di daftar publik</span></span>
+        </div>
+        <span id="preview-chip" class="preview-chip"><i data-lucide="eye-off" width="13" height="13"></i> Akan tampil: Secret ✅</span>
+
+        <button type="submit" id="hold-submit" class="btn btn--primary">🔒 Kunci Kursi (15 menit)</button>
+        <p class="terms-note">Dengan melanjutkan, kamu setuju <a href="#">syarat & ketentuan</a> · hold otomatis release setelah 15 menit jika belum bayar.</p>
+      </form>
+    </div>
+
+    <!-- PAID VIEW (after 201 Created hold) -->
+    <div id="sheet-paid" style="display:none">
+      <div class="sheet__body">
+        <div class="card" style="background:var(--bg-canvas)">
+          <div style="display:flex;justify-content:space-between;align-items:center">
+            <div>
+              <div style="font-size:11px;color:var(--text-muted);text-transform:uppercase;letter-spacing:.05em">Kode Booking</div>
+              <div class="mono" style="font-size:16px;font-weight:700;color:var(--accent-cyan)" id="hold-code">PTPT-XXXXXX</div>
+            </div>
+            <span class="badge badge--warn"><i data-lucide="clock" width="12" height="12"></i> <span id="hold-cd">15:00</span></span>
+          </div>
+          <div style="display:flex;justify-content:space-between;font-size:12px;margin-top:14px;color:var(--text-secondary)">
+            <span id="hold-seat">SOFA 1 · Seat 03</span>
+            <b class="mono" style="color:var(--text-primary)" id="hold-total">Rp 100.000</b>
+          </div>
+          <div class="occ-bar" style="margin-top:12px"><i style="width:100%;background:linear-gradient(90deg,var(--warn),var(--accent-cyan))"></i></div>
+          <p style="font-size:11px;color:var(--text-muted);margin-top:8px">Kursi <b style="color:var(--warn)">ditahan 15 menit</b>. Selesaikan pembayaran sebelum countdown habis, atau slot otomatis release.</p>
+        </div>
+        <button id="open-payment" class="btn btn--primary">Buka Pembayaran</button>
+        <p class="terms-note">Gateway simulasi: QRIS / Virtual Account (Midtrans · Xendit)</p>
+      </div>
+    </div>
+  </div>
+
+
+  <!-- Payment gateway modal (simulated Midtrans/Xendit) -->
+  <div id="pay-modal" class="modal-scrim">
+    <div class="modal">
+      <h3>Pembayaran</h3>
+      <p class="sub">Pilih metode & transfer sesuai nominal. Webhook akan mengkonfirmasi otomatis.</p>
+
+      <div class="pay-pills">
+        <div class="pay-pill sel" data-method="qris"><i data-lucide="qrcode"></i> QRIS</div>
+        <div class="pay-pill" data-method="va"><i data-lucide="landmark"></i> Virtual Account</div>
+      </div>
+
+      <div id="mock-target"></div>
+
+      <div class="sim-timer"><i data-lucide="loader-circle"></i> Menunggu konfirmasi webhook…</div>
+      <button id="sim-paid" class="btn btn--primary">Saya sudah bayar ✓ (simulasi webhook)</button>
+      <p class="terms-note" style="margin-top:10px">
+        <button id="pay-modal-close" style="color:var(--text-muted);text-decoration:underline">Batalkan pembayaran</button>
+      </p>
+    </div>
+  </div>
+
+  <!-- E-ticket modal (WhatsApp delivery) -->
+  <div id="ticket-modal" class="modal-scrim">
+    <div class="modal ticket">
+      <h3>🎉 Tiket Kamu Siap!</h3>
+      <p class="sub">E-ticket & QR e-pass dikirim ke WhatsApp.</p>
+
+      <div class="qr"></div>
+      <div class="code mono" id="tk-code">PTPT-8F3KQ2</div>
+      <div class="slotline" id="tk-slot">SOFA 1 · Seat 03</div>
+
+      <div class="trow"><span>Event</span><b id="tk-event">PARTY BANDUNG</b></div>
+      <div class="trow"><span>Venue / Tanggal</span><b id="tk-venue">Brotherhood Bunker · Aug 04</b></div>
+      <div class="trow"><span>Nama</span><b id="tk-name">Rina</b></div>
+      <div class="trow"><span>Pembayaran</span><b id="tk-type">MIN DP</b></div>
+      <div class="trow"><span>Dibayar</span><b id="tk-paid">Rp 100.000</b></div>
+      <div class="trow"><span>WhatsApp</span><b id="tk-wa">0812 3456 7890</b></div>
+
+      <div class="wa-note"><i data-lucide="message-circle"></i> Terkirim ke WhatsApp · simpan screenshot QR e-pass</div>
+
+      <a id="ticket-full-link" class="btn btn--primary" href="ticket.html" style="margin-top:14px">Lihat e-ticket lengkap →</a>
+      <button id="ticket-modal-close" class="btn btn--ghost" style="margin-top:10px">Tutup</button>
+    </div>
+  </div>
+
+  <div id="toast-wrap" class="toast-wrap"></div>
+
+  <script src="https://unpkg.com/lucide@latest"></script>
+  <script src="assets/app.js"></script>
+</body>
+</html>
+

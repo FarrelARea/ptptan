@@ -1,0 +1,79 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>PTPT Party — Cari Party & Sofa</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="assets/style.css" />
+</head>
+<body>
+
+  <!-- Topbar -->
+  <header class="topbar">
+    <span class="brand">PTPT<span style="color:#E879F9">·</span><em>PARTY</em></span>
+    <div class="spacer"></div>
+    <a class="icon-btn" href="admin.html" title="Host dashboard"><i data-lucide="layout-dashboard"></i></a>
+  </header>
+
+  <main class="app app--feed">
+
+    <!-- Hero -->
+    <section class="hero">
+      <h1>Cari party, <span>kunci sofa</span>-mu.</h1>
+      <p>Ganti list WhatsApp yang berantakan. Pilih seat langsung di peta, bayar DP/full, e-ticket langsung ke WhatsApp.</p>
+    </section>
+
+    <!-- Event feed -->
+    <div class="feed-grid">
+
+      <!-- Event card → seat map -->
+      <a class="event-card" href="event.html">
+        <div class="event-card__head">
+          <div>
+            <div class="event-card__title">🎧 PARTY BANDUNG</div>
+            <div class="event-card__sub">📍 Brotherhood Bunker · 🗓️ Tue, Aug 04, 2026 · 21.00 WIB</div>
+          </div>
+          <div class="event-card__price">175k<small>/person</small></div>
+        </div>
+        <div class="event-card__tags">
+          <span class="badge badge--lime"><i data-lucide="bottle" width="12" height="12"></i> 2 Bottle + Mixer</span>
+          <span class="badge badge--cyan"><i data-lucide="zap" width="12" height="12"></i> Live Seat Map</span>
+          <span class="badge badge--fuchsia"><i data-lucide="eye-off" width="12" height="12"></i> Secret Mode</span>
+        </div>
+        <div class="occ-bar"><i style="width:47%"></i></div>
+        <div class="occ-meta"><span>14 / 30 seats filled</span><span class="mono">4 seat tersisa · 2 lagi mau bayar</span></div>
+      </a>
+
+      <!-- Event card (soon) -->
+      <a class="event-card" href="event.html" style="opacity:.85">
+        <div class="event-card__head">
+          <div>
+            <div class="event-card__title">🌆 AFTER HOURS JKT</div>
+            <div class="event-card__sub">📍 Cloud Lounge SCBD · 🗓️ Fri, Aug 07, 2026 · 23.00 WIB</div>
+          </div>
+          <div class="event-card__price">250k<small>/person</small></div>
+        </div>
+        <div class="event-card__tags">
+          <span class="badge badge--rose"><i data-lucide="clock" width="12" height="12"></i> Opening Soon</span>
+        </div>
+        <div class="occ-bar"><i style="width:8%"></i></div>
+        <div class="occ-meta"><span>2 / 24 seats filled</span><span class="mono">pre-eksekusi</span></div>
+      </a>
+
+    </div>
+
+    <!-- Flow hint -->
+    <p style="text-align:center;color:var(--text-muted);font-size:12px;margin-top:22px">
+      Mockup statis · ikuti alur PRD Section A · <a href="ticket.html">contoh e-ticket setelah bayar →</a> · <a href="admin.html">lihat dashboard host →</a>
+    </p>
+  </main>
+
+  <div id="toast-wrap" class="toast-wrap"></div>
+
+  <script src="https://unpkg.com/lucide@latest"></script>
+  <script src="assets/app.js"></script>
+</body>
+</html>

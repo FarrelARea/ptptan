@@ -1,0 +1,157 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>E-Ticket — PTPT Party</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="assets/style.css" />
+</head>
+<body class="ticket-page">
+
+  <!-- Topbar -->
+  <header class="topbar">
+    <a class="icon-btn" href="index.html"><i data-lucide="arrow-left"></i></a>
+    <span class="brand">PTPT<span style="color:#E879F9">·</span><em>PARTY</em></span>
+    <div class="spacer"></div>
+    <span class="meta mono" id="tb-status">E-TICKET</span>
+    <a class="icon-btn" href="event.html" title="Lihat seat map"><i data-lucide="armchair"></i></a>
+  </header>
+
+  <main class="app app--ticket">
+
+    <!-- Status banner (delivered / pending at gate) -->
+    <section class="tk-status" id="tk-status-banner">
+      <span class="tk-status__dot"></span>
+      <div>
+        <b id="tk-status-title">Tiket Dikonfirmasi ✓</b>
+        <span id="tk-status-sub">Tunjukkan QR e-pass ini ke petugas gerbang untuk approval masuk.</span>
+      </div>
+    </section>
+
+    <!-- THE TICKET CARD (mimics WhatsApp-delivered e-pass, docs E.2.6) -->
+    <section class="eticket" id="eticket">
+
+      <!-- perforated top edge -->
+      <div class="eticket__perf eticket__perf--top"></div>
+
+      <div class="eticket__brand">
+        <span class="brand-mark">PTPT<span style="color:#E879F9">·</span><em>PARTY</em></span>
+        <span class="badge badge--lime"><i data-lucide="badge-check" width="12" height="12"></i> CONFIRMED</span>
+      </div>
+
+      <div class="eticket__event">
+        <h1 id="tk-event">🎧 PARTY BANDUNG</h1>
+        <div class="kick">
+          <span class="badge badge--cyan"><i data-lucide="map-pin" width="12" height="12"></i> <span id="tk-venue">Brotherhood Bunker</span></span>
+          <span class="badge badge--cyan"><i data-lucide="calendar" width="12" height="12"></i> <span id="tk-date">Tue, Aug 04, 2026</span></span>
+          <span class="badge badge--warn"><i data-lucide="clock" width="12" height="12"></i> <span id="tk-time">21.00 WIB</span></span>
+        </div>
+      </div>
+
+      <!-- QR + booking code (the scannable part) -->
+      <div class="eticket__qr-wrap">
+        <div class="eticket__qr" id="tk-qr" title="qr_code_token"></div>
+        <div class="eticket__code mono" id="tk-code">PTPT-8F3KQ2</div>
+        <div class="eticket__codelabel">Booking Code</div>
+      </div>
+
+      <!-- perforated middle separator (tear-line) -->
+      <div class="eticket__perf eticket__perf--mid">
+        <i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i>
+      </div>
+
+      <!-- Guest + slot details -->
+      <div class="eticket__body">
+        <div class="eticket__slotline">
+          <div>
+            <div class="lbl">Sofa / Seat</div>
+            <div class="val mono" id="tk-slot">SOFA 1 · Seat 03</div>
+          </div>
+          <div class="eticket__seatbadge" id="tk-seatbadge">
+            <i data-lucide="armchair"></i>
+            <span id="tk-seatnum">03</span>
+          </div>
+        </div>
+
+        <div class="eticket__rows">
+          <div class="trow"><span>Nama Tamu</span><b id="tk-name">Rina</b></div>
+          <div class="trow"><span>No. WhatsApp</span><b class="mono" id="tk-wa">0812 3456 7890</b></div>
+          <div class="trow"><span>Tipe Pembayaran</span><b id="tk-type">MIN DP</b></div>
+          <div class="trow"><span>Amount Paid</span><b class="mono" id="tk-paid">Rp 100.000</b></div>
+          <div class="trow"><span>Dibayar Pada</span><b class="mono" id="tk-paidat">04 Aug 2026 · 20:42</b></div>
+          <div class="trow"><span>Metode</span><b id="tk-method">QRIS</b></div>
+          <div class="trow"><span>Status</span><b class="status-pill" id="tk-paystatus">LUNAS</b></div>
+        </div>
+
+        <div class="eticket__inclusions">
+          <div class="lbl">Inclusions</div>
+          <ul id="tk-inclusions">
+            <li><i data-lucide="bottle" width="13" height="13"></i> 2 Bottle + Mixer</li>
+            <li><i data-lucide="droplets" width="13" height="13"></i> Free Flow Mineral</li>
+          </ul>
+        </div>
+      </div>
+
+      <!-- Footer of the ticket -->
+      <div class="eticket__foot">
+        <div class="tk-terms">Terms: gelombang masuk · no cancel &lt; 24 jam · include gate fee · QR e-pass diverifikasi oleh petugas lokasi.</div>
+        <div class="tk-token mono" id="tk-token">qr_token: …</div>
+      </div>
+
+      <!-- perforated bottom edge -->
+      <div class="eticket__perf eticket__perf--bottom"></div>
+    </section>
+
+    <!-- Actions: resend WA / download QR -->
+    <section class="tk-actions">
+      <button id="tk-resend" class="btn btn--ghost"><i data-lucide="message-circle"></i> Kirim ulang ke WhatsApp</button>
+      <button id="tk-saveqr" class="btn btn--ghost"><i data-lucide="download"></i> Simpan QR e-pass</button>
+    </section>
+
+    <p class="terms-note" style="text-align:center;margin:4px 0 18px">
+      E-ticket & QR e-pass juga dikirim via WhatsApp (simulasi). Simpan QR untuk masuk venue.
+    </p>
+
+    <!-- VENUE APPROVAL / GATE SCAN SIMULATION (docs E.2.7) -->
+    <section class="gate">
+      <div class="gate__head">
+        <h3><i data-lucide="scan-line"></i> Simulasi Scan Gerbang</h3>
+        <span class="badge badge--cyan" id="gate-mode">scanner</span>
+      </div>
+      <p class="gate__sub">Mensimulasikan alat scanner petugas lokasi saat memvalidasi QR e-pass. Token diverifikasi & booking status dicek secara offline.</p>
+
+      <div class="gate__panel" id="gate-panel">
+        <div class="gate__idle">
+          <i data-lucide="qr-code" class="gate__qr-ic"></i>
+          <span id="gate-idle-text">Petugas memindai QR e-pass…</span>
+        </div>
+        <div class="gate__result" id="gate-result" style="display:none">
+          <!-- filled by app.js -->
+        </div>
+      </div>
+
+      <div class="gate__btns">
+        <button id="gate-scan" class="btn btn--primary"><i data-lucide="scan-line"></i> Scan QR e-pass</button>
+        <button id="gate-reset" class="btn btn--ghost" style="display:none"><i data-lucide="rotate-ccw"></i> Scan ulang</button>
+      </div>
+
+      <ul class="gate__log" id="gate-log">
+        <li><span class="t mono">—</span> <span>Menunggu scan…</span></li>
+      </ul>
+    </section>
+
+    <p style="text-align:center;color:var(--text-muted);font-size:12px;margin:18px 0 0">
+      Mockup statis · alur: <a href="event.html">pilih seat & bayar →</a> · <a href="admin.html">dashboard host →</a>
+    </p>
+  </main>
+
+  <div id="toast-wrap" class="toast-wrap"></div>
+
+  <script src="https://unpkg.com/lucide@latest"></script>
+  <script src="assets/app.js"></script>
+</body>
+</html>
+

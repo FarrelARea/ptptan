@@ -1,0 +1,132 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Host Dashboard — PARTY BANDUNG</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="assets/style.css" />
+</head>
+<body>
+
+  <header class="topbar">
+    <a class="icon-btn" href="index.html"><i data-lucide="arrow-left"></i></a>
+    <span class="brand">PTPT<span style="color:#E879F9">·</span><em>PARTY</em></span>
+    <span class="badge badge--fuchsia" style="margin-left:4px"><i data-lucide="shield" width="11" height="11"></i> ADMIN</span>
+    <div class="spacer"></div>
+    <span class="meta mono">PARTY BANDUNG</span>
+    <button class="icon-btn" onclick="toast('CSV diekspor (simulasi)','ok')" title="Export CSV"><i data-lucide="download"></i></button>
+  </header>
+
+  <main class="app">
+
+    <!-- Header -->
+    <section class="event-hero">
+      <h1>Dashboard Host</h1>
+      <p style="color:var(--text-secondary);font-size:14px">Live occupancy · revenue · payout. Data statis untuk mockup.</p>
+    </section>
+
+    <!-- KPIs -->
+    <div class="kpis">
+      <div class="kpi"><div class="label">Terkumpul</div><div class="val lime mono" id="kpi-collected">Rp 1.625.000</div><div class="delta">11/30 paid</div></div>
+      <div class="kpi"><div class="label">Pending DP</div><div class="val warn mono" id="kpi-pending">Rp 200.000</div><div class="delta">2x min DP</div></div>
+      <div class="kpi"><div class="label">Seat Booked</div><div class="val cyan mono" id="kpi-booked">11</div><div class="delta">+2 hari ini</div></div>
+      <div class="kpi"><div class="label">Hold Aktif</div><div class="val fuchsia mono" id="kpi-holds">2</div><div class="delta">release &lt; 15 mnt</div></div>
+    </div>
+
+    <div class="occ-bar" style="margin-bottom:18px"><i id="occ-fill-admin" style="width:52%"></i></div>
+
+    <!-- Bookings + payers -->
+    <div class="admin-grid">
+
+      <!-- Bookings table -->
+      <section class="panel">
+        <div class="panel__head"><h3>Bookings · SOFA</h3><span class="badge badge--cyan">live</span></div>
+        <div style="overflow-x:auto">
+          <table class="bgtbl" id="bgtbl">
+            <thead>
+              <tr><th>Code</th><th>Guest</th><th>Seat</th><th>Status</th><th>Amount</th><th></th></tr>
+            </thead>
+            <tbody>
+              <tr data-status="paid" data-amt="175000">
+                <td class="mono">PTPT-8F3KQ2</td><td>Fajar</td><td class="mono">S1·01</td>
+                <td><span class="status status--paid">PAID</span></td><td class="mono">Rp 175.000</td>
+                <td><button class="btn btn--ghost btn--sm act-settle">✓</button> <button class="btn btn--ghost btn--sm act-cancel">✕</button></td>
+              </tr>
+              <tr data-status="paid" data-amt="100000">
+                <td class="mono">PTPT-K9XZ24</td><td>Rina</td><td class="mono">S1·06</td>
+                <td><span class="status status--paid">PAID</span></td><td class="mono">Rp 100.000 <small style="color:var(--text-muted)">(DP)</small></td>
+                <td><button class="btn btn--ghost btn--sm act-settle">✓</button> <button class="btn btn--ghost btn--sm act-cancel">✕</button></td>
+              </tr>
+              <tr data-status="paid" data-amt="175000">
+                <td class="mono">PTPT-2MNW71</td><td>Bagas</td><td class="mono">S2·03</td>
+                <td><span class="status status--paid">PAID</span></td><td class="mono">Rp 175.000</td>
+                <td><button class="btn btn--ghost btn--sm act-settle">✓</button> <button class="btn btn--ghost btn--sm act-cancel">✕</button></td>
+              </tr>
+              <tr data-status="dp" data-amt="100000">
+                <td class="mono">PTPT-7QPX39</td><td>Mega</td><td class="mono">S2·07</td>
+                <td><span class="status status--dp">DP PAID</span></td><td class="mono">Rp 100.000 <small style="color:var(--text-muted)">(sisa 75k)</small></td>
+                <td><button class="btn btn--ghost btn--sm act-settle">✓</button> <button class="btn btn--ghost btn--sm act-cancel">✕</button></td>
+              </tr>
+              <tr data-status="dp" data-amt="100000">
+                <td class="mono">PTPT-3WJQ55</td><td>Alif</td><td class="mono">S3·02</td>
+                <td><span class="status status--dp">DP PAID</span></td><td class="mono">Rp 100.000 <small style="color:var(--text-muted)">(sisa 75k)</small></td>
+                <td><button class="btn btn--ghost btn--sm act-settle">✓</button> <button class="btn btn--ghost btn--sm act-cancel">✕</button></td>
+              </tr>
+              <tr data-status="hold" data-amt="0">
+                <td class="mono">PTPT-6LDQ18</td><td>Citra</td><td class="mono">S3·05</td>
+                <td><span class="status status--hold">HOLD 12:34</span></td><td class="mono">Rp 175.000</td>
+                <td><button class="btn btn--ghost btn--sm act-settle">✓</button> <button class="btn btn--ghost btn--sm act-cancel">✕</button></td>
+              </tr>
+              <tr data-status="hold" data-amt="0">
+                <td class="mono">PTPT-9BXQ02</td><td>Tono</td><td class="mono">S3·09</td>
+                <td><span class="status status--hold">HOLD 08:11</span></td><td class="mono">Rp 175.000</td>
+                <td><button class="btn btn--ghost btn--sm act-settle">✓</button> <button class="btn btn--ghost btn--sm act-cancel">✕</button></td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <!-- Recent payers -->
+      <section class="panel">
+        <div class="panel__head"><h3>Recent Payouts</h3><span class="badge badge--lime">WA delivered</span></div>
+        <div class="mini-list">
+          <div class="mini-item">
+            <span class="ava">F</span>
+            <span class="who"><b>Fajar</b><span>PTPT-8F3KQ2 · QRIS</span></span>
+            <span class="mini-amt"><b>Rp 175.000</b><span>full</span></span>
+          </div>
+          <div class="mini-item">
+            <span class="ava" style="color:var(--accent-fuchsia)">R</span>
+            <span class="who"><b>Secret ✅</b><span>PTPT-K9XZ24 · QRIS</span></span>
+            <span class="mini-amt"><b>Rp 100.000</b><span>dp</span></span>
+          </div>
+          <div class="mini-item">
+            <span class="ava">B</span>
+            <span class="who"><b>Bagas</b><span>PTPT-2MNW71 · BCA VA</span></span>
+            <span class="mini-amt"><b>Rp 175.000</b><span>full</span></span>
+          </div>
+          <div class="mini-item">
+            <span class="ava" style="color:var(--accent-lime)">M</span>
+            <span class="who"><b>Mega</b><span>PTPT-7QPX39 · BCA VA</span></span>
+            <span class="mini-amt"><b>Rp 100.000</b><span>dp</span></span>
+          </div>
+        </div>
+      </section>
+    </div>
+
+    <p style="text-align:center;color:var(--text-muted);font-size:12px;margin-top:18px">
+      Tombol ✓ = settle (webhook simulasi) · ✕ = release slot · <a href="event.html">buka seat map →</a>
+    </p>
+  </main>
+
+  <div id="toast-wrap" class="toast-wrap"></div>
+
+  <script src="https://unpkg.com/lucide@latest"></script>
+  <script src="assets/app.js"></script>
+</body>
+</html>
+
