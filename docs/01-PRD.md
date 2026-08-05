@@ -134,7 +134,7 @@ Export CSV / broadcast WhatsApp reminders
 | # | Feature | Priority | Owner | Description | Success Metric |
 |---|---------|----------|-------|-------------|----------------|
 | F1 | **Interactive Floor/Sofa Map** | P0 | Frontend | SVG/CSS grid of sofas; color-coded slots: `available` (green), `locked` (amber), `booked` (rose), `secret` (purple w/ 🕵️). Mobile-first. | ≤ 1.5 s TTI on mid-tier Android |
-| F2 | **Real-time slot sync** | P0 | Backend + Realtime | Supabase Realtime `postgres_changes` push on `slots` table → all connected clients re-render. Optimistic local paint + server truth reconciliation. | < 300 ms update propagation p95 |
+| F2 | **Real-time slot sync** | P0 | Backend + Realtime | Client short-poll (5 s) of `GET /events/:id` + optimistic local paint + server-truth reconciliation (Section D.3.1); optional Redis pub/sub → WebSocket gateway later. | < 5 s observed propagation p95 |
 | F3 | **15-minute auto-lock** | P0 | Backend | `POST /bookings/hold` sets `locked_until = now() + 15min`. Cron worker releases expired locks. | 0 double-bookings (invariant) |
 | F4 | **Minimum DP vs Full Payment** | P0 | Backend + Gateway | Dynamic totals: `dp_total = min_dp_amount`, `full_total = price_per_person`. Charge exact amount to gateway. | 100% of holds generate a gateway invoice |
 | F5 | **Secret Mode** | P0 | Backend | `is_secret` flag on booking → public list renders `Secret ✅`; admin still sees real identity. | Zero real-name leaks in public payloads |

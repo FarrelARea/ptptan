@@ -198,7 +198,7 @@ Notifications must **never** be sent synchronously inside the webhook handler (i
                                     5 fails ──► dead-letter + alert
 ```
 
-**Queue choices:** Supabase Postgres-backed queue (a `wa_outbox` table + worker), or Redis/BullMQ if already in the stack. Postgres keeps delivery audit in the same transaction boundary as the booking — recommended for correctness-first.
+**Queue choices:** a Postgres outbox table (`wa_outbox`, defined in `schema.prisma` — see B.2 and E.2.5 below) + a worker, or Redis/BullMQ if already in the stack. Postgres keeps delivery audit in the same transaction boundary as the booking — recommended for correctness-first.
 
 **Trigger points:**
 | Event | Template |
@@ -211,27 +211,33 @@ Notifications must **never** be sent synchronously inside the webhook handler (i
 
 ### E.2.5 Outbox table (durable, idempotent delivery)
 
-```sql
-CREATE TABLE wa_outbox (
-    id            uuid PRIMARY KEY DEFAULT gen_random_uuid(),
-    booking_id    uuid NOT NULL REFERENCES bookings(id) ON DELETE CASCADE,
-    template      varchar(40) NOT NULL,          -- 'e_ticket' | 'receipt' | ...
-    to_phone      varchar(20) NOT NULL,
-    payload       jsonb NOT NULL DEFAULT '{}'::jsonb,
-    status        varchar(20) NOT NULL DEFAULT 'pending',  -- pending|sent|failed|dead
-    attempts      integer NOT NULL DEFAULT 0,
-    next_attempt  timestamptz NOT NULL DEFAULT now(),
-    sent_at       timestamptz,
-    last_error    text,
-    created_at    timestamptz NOT NULL DEFAULT now()
-);
-CREATE INDEX idx_wa_outbox_pending ON wa_outbox (status, next_attempt) WHERE status IN ('pending', 'failed');
+The queue table is declared in Prisma (`prisma/schema.prisma`, model `WaOutbox` → `wa_outbox`); it is created and versioned by `prisma migrate` like every other table:
+
+```prisma
+model WaOutbox {
+  id          String   @id @default(uuid())
+  bookingId   String   @map("booking_id")
+  template    String   @db.VarChar(40)              // 'e_ticket' | 'receipt' | ...
+  toPhone     String   @map("to_phone") @db.VarChar(20)
+  payload     Json     @default("{}")
+  status      String   @default("pending") @db.VarChar(20) // pending|sent|failed|dead
+  attempts    Int      @default(0)
+  nextAttempt DateTime @default(now()) @map("next_attempt")
+  sentAt      DateTime? @map("sent_at")
+  lastError   String?  @map("last_error") @db.Text
+  createdAt   DateTime @default(now()) @map("created_at")
+
+  booking Booking @relation(fields: [bookingId], references: [id], onDelete: Cascade)
+
+  @@index([status, nextAttempt])
+  @@map("wa_outbox")
+}
 ```
 
 **Worker loop (singular, idempotent):**
-1. `SELECT ... FOR UPDATE SKIP LOCKED` the next due `pending`/`failed` row.
-2. Call `sendMedia` → on `sent`, set `status='sent'`, `sent_at=now()`.
-3. On failure, `attempts += 1`; `next_attempt = now() + backoffAttempt(attempts)` (e.g., 10 s, 1 m, 5 m, 15 m, 1 h). At 5 attempts → `status='dead'` + alert.
+1. `SELECT ... FOR UPDATE SKIP LOCKED` the next due `pending`/`failed` row — via `prisma.$queryRaw` inside a transaction (Prisma has no typed `SKIP LOCKED`).
+2. Call `sendMedia` → on `sent`, set `status='sent'`, `sentAt=now()`.
+3. On failure, `attempts += 1`; `nextAttempt = now() + backoffAttempt(attempts)` (e.g., 10 s, 1 m, 5 m, 15 m, 1 h). At 5 attempts → `status='dead'` + alert.
 4. On success, optionally `DELETE` or keep for audit (keep for compliance; mark `sent`).
 
 > **Idempotency:** the `SELECT ... FOR UPDATE SKIP LOCKED` + status guard guarantees a row is only picked by one worker at a time, so a duplicate webhook can't double-send a ticket.

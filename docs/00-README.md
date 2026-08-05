@@ -10,7 +10,7 @@
 | # | Document | Section | Contents |
 |---|----------|---------|----------|
 | 1 | [01-PRD.md](./01-PRD.md) | **A** | Personas, user journeys, flowcharts, features matrix |
-| 2 | [02-database.md](./02-database.md) | **B** | ERD + ready-to-execute PostgreSQL DDL (7 tables) |
+| 2 | [02-database.md](./02-database.md) | **B** | ERD + Prisma schema (`schema.prisma`, 8 tables) + custom-SQL migration notes |
 | 3 | [03-concurrency-api.md](./03-concurrency-api.md) | **C** | Race-condition strategy, atomic locking SQL, expiry cron, OpenAPI 3.0 specs, webhook security |
 | 4 | [04-uiux.md](./04-uiux.md) | **D** | Cyberpunk/nightlife design system, seat-map wireframes, mobile-first checkout |
 | 5 | [05-integrations.md](./05-integrations.md) | **E** | Midtrans/Xendit integration, idempotency/retry, WhatsApp notification engine (Fonnte/Wablas) |
@@ -26,15 +26,14 @@ flowchart LR
         A[Browser - Admin/Host]
     end
 
-    subgraph "Next.js App (Node/Edge)"
-        API[API Routes /api/v1/*]
-        UI[Interactive Seat Map<br/>WebSocket Client]
-        CRON[15-Minute Expiry Cron]
+    subgraph "Next.js App (App Router / Node)"
+        API[API Routes /api/v1/*<br/>Prisma Client]
+        UI[Interactive Seat Map<br/>Live Sync Client]
+        CRON[15-Minute Expiry Cron<br/>Vercel Cron / node-cron]
     end
 
-    subgraph "Supabase / PostgreSQL (PgBouncer)"
+    subgraph "Standalone PostgreSQL (Neon / Railway / Docker / VPS)"
         DB[(postgres)<br/>users · events · sofas<br/>slots · bookings · payments]
-        RL[Realtime Listener<br/>postgres_changes]
     end
 
     subgraph "Third Parties"
@@ -47,8 +46,6 @@ flowchart LR
     U --> UI
     A --> UI
     API --> DB
-    DB --> RL
-    RL --> UI
     UI --> PGW
     PGW -->|Webhook| API
     API --> WA
@@ -65,13 +62,15 @@ flowchart LR
 
 | Decision | Choice | Rationale |
 |----------|--------|-----------|
-| **Datastore** | PostgreSQL (Supabase) | Transactional integrity, `SELECT ... FOR UPDATE`, strict row-level locking semantics required for slot races |
+| **Frontend / server** | Next.js (App Router, TypeScript) | Single repo for UI + API routes + cron jobs; server components for fast public seat maps |
+| **ORM** | Prisma | Type-safe client generated from one `schema.prisma`; `prisma migrate` for versioned migrations; `$transaction` + `updateMany`/`$queryRaw` cover the atomic-lock guarantees in Section C |
+| **Datastore** | Standalone PostgreSQL (Neon / Railway / Docker / VPS) | Transactional integrity, `SELECT ... FOR UPDATE`, strict row-level locking semantics required for slot races |
 | **Booking lock model** | Optimistic availability + row `UPDATE` with status guard | One atomic statement guarantees exactly one winner per slot — no application-level semaphores |
-| **Realtime** | Supabase Realtime (`postgres_changes`) | Server-push seat status to all connected clients; WS fallback for self-hosted Postgres |
+| **Realtime** | Client polling (5 s) + optimistic paint; optional Redis pub/sub → WebSocket gateway | Standalone Postgres has no built-in push; for 1k concurrent viewers short-polling + reconciliation is sufficient, and a Redis/WS layer can be added later without schema changes |
 | **Checkout DTO** | Hold → Pay → Webhook → Confirm | Never trust client state; server holds the source of truth on paid amounts |
 | **Payment gateway** | Midtrans (primary) / Xendit (secondary) | Both support QRIS + Virtual Account + webhook signatures + idempotency keys |
 | **Idempotency** | `Idempotency-Key` header on holds; `gateway_transaction_id` UNIQUE on payments | Duplicate webhooks and client retries are harmless by design |
-| **Notifications** | Provider-agnostic adapter (Fonnte/Wablas) | Webhook → queue → deliver → retry backoff → audit trail |
+| **Notifications** | Provider-agnostic adapter (Fonnte/Wablas) + Postgres outbox (`wa_outbox`) | Webhook → queue → deliver → retry backoff → audit trail |
 
 ---
 

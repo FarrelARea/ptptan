@@ -168,30 +168,32 @@ BOOKED      ┌─────────┐      SECRET     ┌─────
 | Styling | **Tailwind CSS v4** | Design tokens above, dark-first, zero runtime CSS-in-JS |
 | Icons | **Lucide React** | Consistent 2px-stroke icons (`Armchair`, `Lock`, `EyeOff`, `Volume2`, `MapPin`) |
 | Animation | **Framer Motion** | Spring micro-interactions + shared-layout slot transitions + bottom sheet |
-| Realtime | **Supabase Realtime client** | `postgres_changes` subscription on `slots`; cache-first render then patch |
+| Realtime | **Short-polling (5 s) + optimistic paint** | Standalone Postgres + Prisma have no built-in push; poll `GET /events/:id` on an interval and reconcile into the store. Optional Redis pub/sub → WebSocket gateway later |
 | State | **Zustand** (seat map ephemeral UI state) | Lightweight, avoids context re-render storms on 1k+ seats |
 | HTTP | **fetch wrapper + TanStack Query** | Server-state caching, retries, optimistic mutation rollback |
 
 ### D.3.1 Realtime seat sync (client)
 
-```ts
-// lib/seatmap.ts
-import { createClient } from '@supabase/supabase-js';
+> With standalone PostgreSQL there is no `postgres_changes` push channel. The client short-polls the public seat-map endpoint and reconciles; TanStack Query's background refetch + `staleTime: 5_000` gives you this for free, so no bespoke subscription code is required:
 
-export function subscribeToSlots(eventId: string, onChange: (payload: any) => void) {
-  return supabase
-    .channel(`slots:${eventId}`)
-    .on('postgres_changes', { event: '*', schema: 'public', table: 'slots' }, onChange)
-    .subscribe();
-}
+```ts
+// app/events/[id]/page.tsx (Client Component) — via TanStack Query
+const { data } = useQuery({
+  queryKey: ["seatmap", eventId],
+  queryFn: () => fetch(`/api/v1/events/${eventId}`).then((r) => r.json()),
+  refetchInterval: 5_000,      // short-poll every 5 s
+  placeholderData: keepPreviousData,  // cache-first render, patch on refetch
+});
+
+// patchSlot(data) → merge only changed slots into the Zustand store by slot_id
 ```
 
-On each change, `patchSlot(payload.new)` updates the Zustand store by `slot_id`; the map re-renders only the changed cell (memoized `SeatCell`). Countdowns are driven by a single `setInterval` ticking every second and reading `locked_until` from the store — no per-seat timers.
+On each reconciliation, `patchSlot(payload.new)` updates the Zustand store by `slot_id`; the map re-renders only the changed cell (memoized `SeatCell`). Countdowns are driven by a single `setInterval` ticking every second and reading `locked_until` from the store — no per-seat timers. Optimistic paint on tap keeps the UI feeling instant; the next poll is the source of truth (409 → shake + toast).
 
 ### D.3.2 Optimization guardrails (1,000+ seats)
 
 - Memoize every `SeatCell` with `React.memo`; pass `slot` by shallow-immutable reference.
 - Virtualize only if > 400 seats per sofa with `react-virtuoso` inside the sofa cabinets.
 - Server-render the seat map skeleton; hydrate color states from the initial RSC payload to avoid first-paint flicker.
-- Throttle WebSocket→store writes to one render per second per changed row.
+- Throttle poll→store writes to one render per second per changed row.
 

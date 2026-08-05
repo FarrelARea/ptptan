@@ -1,0 +1,246 @@
+// PTPT Party — Prisma Schema (source of truth, see docs/02-database.md)
+// Prisma 7: DATABASE_URL is read from prisma.config.ts (dotenv), not from schema.
+
+generator client {
+  provider = "prisma-client"
+  output   = "../generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+// =============================================================================
+// ENUMS (native PostgreSQL ENUM types)
+// =============================================================================
+
+enum UserRole {
+  admin
+  guest
+}
+
+enum EventStatus {
+  draft
+  published
+  active
+  closed
+  cancelled
+}
+
+enum SlotStatus {
+  available
+  locked
+  booked
+  cancelled
+}
+
+enum BookingStatus {
+  hold
+  pending_payment
+  confirmed
+  cancelled
+  refunded
+}
+
+enum PaymentStatus {
+  initialized
+  pending
+  settled
+  failed
+  refunded
+}
+
+enum PaymentType {
+  dp
+  full
+}
+enum AuditAction {
+  hold_created
+  hold_released
+  payment_initiated
+  payment_settled
+  booking_confirmed
+  booking_cancelled
+  slot_released
+  refund_issued
+  admin_override
+}
+
+// =============================================================================
+// users
+// =============================================================================
+model User {
+  id          String   @id @default(uuid())
+  fullName    String   @map("full_name") @db.VarChar(120)
+  phoneNumber String   @unique @map("phone_number") @db.VarChar(20)
+  email       String?  @unique @db.VarChar(254)
+  role        UserRole @default(guest)
+  createdAt   DateTime @default(now()) @map("created_at")
+
+  events   Event[]
+  bookings Booking[]
+
+  @@index([role])
+  @@map("users")
+}
+
+// =============================================================================
+// events
+// =============================================================================
+model Event {
+  id             String      @id @default(uuid())
+  createdBy      String      @map("created_by")
+  title          String      @db.VarChar(200)
+  venueName      String      @map("venue_name") @db.VarChar(200)
+  eventDate      DateTime    @map("event_date")
+  pricePerPerson Int         @map("price_per_person")
+  minDpAmount    Int         @map("min_dp_amount")
+  inclusions     String?     @db.Text          // "2 Bottle + Mixer"
+  terms          String?     @db.Text          // "Tidak termasuk gate fee..."
+  status         EventStatus @default(draft)
+  createdAt      DateTime    @default(now()) @map("created_at")
+  updatedAt      DateTime    @updatedAt @map("updated_at")
+
+  createdByUser User    @relation(fields: [createdBy], references: [id])
+  sofas         Sofa[]
+  bookings      Booking[]
+
+  @@index([status, eventDate])
+  @@index([createdBy])
+  @@map("events")
+}
+
+// =============================================================================
+// sofas
+// =============================================================================
+model Sofa {
+  id        String   @id @default(uuid())
+  eventId   String   @map("event_id")
+  sofaName  String   @map("sofa_name") @db.VarChar(80)  // 'SOFA 1'
+  capacity  Int                                        // CHECK 1..50 → app-level validation
+  position  Int      @default(0)                       // left→right render order
+  createdAt DateTime @default(now()) @map("created_at")
+
+  event Event   @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  slots Slot[]
+
+  @@unique([eventId, sofaName])
+  @@map("sofas")
+}
+
+// =============================================================================
+// slots
+// =============================================================================
+model Slot {
+  id          String     @id @default(uuid())
+  sofaId      String     @map("sofa_id")
+  slotNumber  Int        @map("slot_number")
+  status      SlotStatus @default(available)
+  lockedUntil DateTime?  @map("locked_until")           // NULL unless status = 'locked'
+  isSecret    Boolean    @default(false) @map("is_secret")                 // denormalized from latest active booking for public render
+  version     Int        @default(1)                    // optimistic-lock counter (optional safeguard)
+  createdAt   DateTime   @default(now()) @map("created_at")
+
+  sofa     Sofa      @relation(fields: [sofaId], references: [id], onDelete: Cascade)
+  bookings Booking[]
+
+  @@unique([sofaId, slotNumber])
+  @@index([status, lockedUntil])                        // used by the 15-min expiry worker
+  @@map("slots")
+}
+
+// =============================================================================
+// bookings
+// =============================================================================
+model Booking {
+  id            String        @id @default(uuid())
+  bookingCode   String        @unique @map("booking_code") @db.VarChar(12) // 'PTPT-8F3KQ2'
+  userId        String        @map("user_id")
+  eventId       String        @map("event_id")
+  slotId        String        @map("slot_id")
+  paymentType   PaymentType   @map("payment_type")                         // 'dp' | 'full'
+  isSecret      Boolean       @default(false) @map("is_secret")
+  totalAmount   Int           @map("total_amount")
+  paidAmount    Int           @default(0) @map("paid_amount")
+  bookingStatus BookingStatus @default(hold) @map("booking_status")
+  qrCodeToken   String?       @map("qr_code_token") @db.Text
+  createdAt     DateTime      @default(now()) @map("created_at")
+  confirmedAt   DateTime?     @map("confirmed_at")
+  expiredAt     DateTime?     @map("expired_at")
+
+  user       User          @relation(fields: [userId], references: [id])
+  event      Event         @relation(fields: [eventId], references: [id])
+  slot       Slot          @relation(fields: [slotId], references: [id])
+  payments   Payment[]
+  audits     BookingAudit[]
+  waOutboxes WaOutbox[]
+
+  @@index([userId])
+  @@index([eventId])
+  @@index([bookingStatus])
+  @@index([createdAt])
+  @@map("bookings")
+}
+
+// =============================================================================
+// payments
+// =============================================================================
+model Payment {
+  id                   String        @id @default(uuid())
+  bookingId            String        @map("booking_id")
+  gatewayTransactionId String?       @unique @map("gateway_transaction_id") @db.VarChar(100)
+  gatewayInvoiceUrl    String?       @map("gateway_invoice_url") @db.Text
+  paymentMethod        String?       @map("payment_method") @db.VarChar(40)  // 'qris', 'bank_transfer', ...
+  amount               Int
+  status               PaymentStatus @default(initialized)
+  idempotencyKey       String        @map("idempotency_key") @db.VarChar(64)
+  payload              Json?                                                  // raw gateway payload for audit
+  paidAt               DateTime?     @map("paid_at")
+  createdAt            DateTime      @default(now()) @map("created_at")
+  updatedAt            DateTime      @updatedAt @map("updated_at")
+
+  booking Booking @relation(fields: [bookingId], references: [id])
+
+  @@unique([bookingId, idempotencyKey])
+  @@index([bookingId])
+  @@index([status])
+  @@map("payments")
+}
+
+// =============================================================================
+// booking_audit (append-only event log)
+// =============================================================================
+model BookingAudit {
+  id        String      @id @default(uuid())
+  bookingId String      @map("booking_id")
+  action    AuditAction
+  payload   Json        @default("{}")
+  createdAt DateTime    @default(now()) @map("created_at")
+
+  booking Booking @relation(fields: [bookingId], references: [id], onDelete: Cascade)
+
+  @@index([bookingId, createdAt])
+  @@map("booking_audit")
+}
+
+// =============================================================================
+// wa_outbox (durable WhatsApp delivery queue — see docs/05-integrations.md)
+// =============================================================================
+model WaOutbox {
+  id          String    @id @default(uuid())
+  bookingId   String    @map("booking_id")
+  template    String    @db.VarChar(40)                 // 'e_ticket' | 'receipt' | ...
+  toPhone     String    @map("to_phone") @db.VarChar(20)
+  payload     Json      @default("{}")
+  status      String    @default("pending") @db.VarChar(20) // pending|sent|failed|dead
+  attempts    Int       @default(0)
+  nextAttempt DateTime  @default(now()) @map("next_attempt")
+  sentAt      DateTime? @map("sent_at")
+  lastError   String?   @map("last_error") @db.Text
+  createdAt   DateTime  @default(now()) @map("created_at")
+
+  booking Booking @relation(fields: [bookingId], references: [id], onDelete: Cascade)
+
+  @@index([status, nextAttempt])
+  @@map("wa_outbox")
+}

@@ -1,4 +1,7 @@
-# SECTION B — Database Architecture (ERD & SQL Schemas)
+# SECTION B — Database Architecture (ERD & Prisma Schema)
+
+> **Stack:** Next.js (App Router) · Prisma ORM · Standalone PostgreSQL (Neon / Railway / Docker / VPS).
+> `schema.prisma` is the **single source of truth**. `prisma migrate dev` / `prisma migrate deploy` generate and apply the DDL; hand-written SQL is limited to features Prisma cannot express (partial indexes, functions/triggers) — see B.4.
 
 ---
 
@@ -14,6 +17,7 @@ erDiagram
     SLOTS ||--o{ BOOKINGS : "targets"
     BOOKINGS ||--o{ PAYMENTS : "receives"
     BOOKINGS ||--o{ BOOKING_AUDIT : "audits"
+    BOOKINGS ||--o{ WA_OUTBOX : "notifies"
 
     USERS {
         uuid id PK
@@ -56,6 +60,7 @@ erDiagram
         uuid event_id FK
         uuid slot_id FK
         text payment_type
+        boolean is_secret
         integer total_amount
         integer paid_amount
         text booking_status
@@ -77,214 +82,271 @@ erDiagram
         jsonb payload
         timestamptz created_at
     }
+    WA_OUTBOX {
+        uuid id PK
+        uuid booking_id FK
+        varchar template
+        varchar to_phone
+        jsonb payload
+        text status
+        timestamptz next_attempt
+    }
 ```
 
 ---
 
-## B.2 PostgreSQL DDL (Ready to Execute)
+## B.2 Prisma Schema (Source of Truth)
 
-> All money values are stored as **integer IDR** (`rupiah`, no decimals) to avoid floating-point drift. All UUIDs are generated via `gen_random_uuid()` (requires the `pgcrypto` extension) so row IDs are time-sortable for pagination.
+> All money values stay **integer IDR** (`Int`, no decimals) to avoid floating-point drift. `@default(uuid())` generates a UUID v4 in the Prisma Client — no `pgcrypto` extension required. Prisma `Json` maps to PostgreSQL `jsonb`. `@updatedAt` is maintained automatically by the Prisma Client, replacing the old `set_updated_at()` trigger.
 
-```sql
--- =============================================================================
--- Extension dependencies
--- =============================================================================
-CREATE EXTENSION IF NOT EXISTS pgcrypto;      -- gen_random_uuid()
+```prisma
+// prisma/schema.prisma
+generator client {
+  provider = "prisma-client-js"
+}
 
--- =============================================================================
--- ENUM TYPES
--- =============================================================================
-DO $$ BEGIN
-  CREATE TYPE user_role      AS ENUM ('admin', 'guest');
-EXCEPTION WHEN duplicate_object THEN NULL; END $$;
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
 
-DO $$ BEGIN
-  CREATE TYPE event_status   AS ENUM ('draft', 'published', 'active', 'closed', 'cancelled');
-EXCEPTION WHEN duplicate_object THEN NULL; END $$;
+// =============================================================================
+// ENUMS (native PostgreSQL ENUM types)
+// =============================================================================
 
-DO $$ BEGIN
-  CREATE TYPE slot_status    AS ENUM ('available', 'locked', 'booked', 'cancelled');
-EXCEPTION WHEN duplicate_object THEN NULL; END $$;
+enum UserRole   { admin  guest }
+enum EventStatus { draft published active closed cancelled }
+enum SlotStatus  { available locked booked cancelled }
+enum BookingStatus { hold pending_payment confirmed cancelled refunded }
+enum PaymentStatus { initialized pending settled failed refunded }
+enum PaymentType { dp full }
+enum AuditAction {
+  hold_created
+  hold_released
+  payment_initiated
+  payment_settled
+  booking_confirmed
+  booking_cancelled
+  slot_released
+  refund_issued
+  admin_override
+}
 
-DO $$ BEGIN
-  CREATE TYPE booking_status AS ENUM ('hold', 'pending_payment', 'confirmed', 'cancelled', 'refunded');
-EXCEPTION WHEN duplicate_object THEN NULL; END $$;
+// =============================================================================
+// users
+// =============================================================================
+model User {
+  id          String   @id @default(uuid())
+  fullName    String   @map("full_name") @db.VarChar(120)
+  phoneNumber String   @unique @map("phone_number") @db.VarChar(20)
+  email       String?  @unique @db.VarChar(254)
+  role        UserRole @default(guest)
+  createdAt   DateTime @default(now()) @map("created_at")
 
-DO $$ BEGIN
-  CREATE TYPE payment_status AS ENUM ('initialized', 'pending', 'settled', 'failed', 'refunded');
-EXCEPTION WHEN duplicate_object THEN NULL; END $$;
+  events   Event[]
+  bookings Booking[]
 
-DO $$ BEGIN
-  CREATE TYPE payment_type   AS ENUM ('dp', 'full');
-EXCEPTION WHEN duplicate_object THEN NULL; END $$;
+  @@index([role])
+  @@map("users")
+}
 
-DO $$ BEGIN
-  CREATE TYPE audit_action   AS ENUM ('hold_created', 'hold_released', 'payment_initiated',
-                                      'payment_settled', 'booking_confirmed', 'booking_cancelled',
-                                      'slot_released', 'refund_issued', 'admin_override');
-EXCEPTION WHEN duplicate_object THEN NULL; END $$;
+// =============================================================================
+// events
+// =============================================================================
+model Event {
+  id             String      @id @default(uuid())
+  createdBy      String      @map("created_by")
+  title          String      @db.VarChar(200)
+  venueName      String      @map("venue_name") @db.VarChar(200)
+  eventDate      DateTime    @map("event_date")
+  pricePerPerson Int         @map("price_per_person")
+  minDpAmount    Int         @map("min_dp_amount")
+  inclusions     String?     @db.Text          // "2 Bottle + Mixer"
+  terms          String?     @db.Text          // "Tidak termasuk gate fee..."
+  status         EventStatus @default(draft)
+  createdAt      DateTime    @default(now()) @map("created_at")
+  updatedAt      DateTime    @updatedAt @map("updated_at")
 
--- =============================================================================
--- users
--- =============================================================================
-CREATE TABLE users (
-    id            uuid PRIMARY KEY DEFAULT gen_random_uuid(),
-    full_name     varchar(120) NOT NULL,
-    phone_number  varchar(20)  NOT NULL,
-    email         varchar(254),
-    role          user_role    NOT NULL DEFAULT 'guest',
-    created_at    timestamptz  NOT NULL DEFAULT now()
-);
+  createdByUser User    @relation(fields: [createdBy], references: [id])
+  sofas         Sofa[]
+  bookings      Booking[]
 
-CREATE UNIQUE INDEX uq_users_phone ON users (phone_number);
-CREATE UNIQUE INDEX uq_users_email ON users (email) WHERE email IS NOT NULL;
-CREATE INDEX        idx_users_role  ON users (role);
+  @@index([status, eventDate])
+  @@index([createdBy])
+  @@map("events")
+}
 
--- =============================================================================
--- events
--- =============================================================================
-CREATE TABLE events (
-    id                uuid PRIMARY KEY DEFAULT gen_random_uuid(),
-    created_by        uuid NOT NULL REFERENCES users(id),
-    title             varchar(200) NOT NULL,
-    venue_name        varchar(200) NOT NULL,
-    event_date        timestamptz   NOT NULL,
-    price_per_person  integer       NOT NULL CHECK (price_per_person > 0),
-    min_dp_amount     integer       NOT NULL CHECK (min_dp_amount > 0 AND min_dp_amount <= price_per_person),
-    inclusions        text,                      -- "2 Bottle + Mixer"
-    terms             text,                      -- "Tidak termasuk gate fee..."
-    status            event_status  NOT NULL DEFAULT 'draft',
-    created_at        timestamptz   NOT NULL DEFAULT now(),
-    updated_at        timestamptz   NOT NULL DEFAULT now()
-);
+// =============================================================================
+// sofas
+// =============================================================================
+model Sofa {
+  id        String   @id @default(uuid())
+  eventId   String   @map("event_id")
+  sofaName  String   @map("sofa_name") @db.VarChar(80)  // 'SOFA 1'
+  capacity  Int                                        // CHECK 1..50 → app-level validation
+  position  Int      @default(0)                       // left→right render order
+  createdAt DateTime @default(now()) @map("created_at")
 
-CREATE INDEX idx_events_status_date ON events (status, event_date);
-CREATE INDEX idx_events_created_by  ON events (created_by);
+  event Event   @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  slots Slot[]
 
--- =============================================================================
--- sofas
--- =============================================================================
-CREATE TABLE sofas (
-    id         uuid PRIMARY KEY DEFAULT gen_random_uuid(),
-    event_id   uuid NOT NULL REFERENCES events(id) ON DELETE CASCADE,
-    sofa_name  varchar(80) NOT NULL,             -- 'SOFA 1'
-    capacity   integer      NOT NULL CHECK (capacity BETWEEN 1 AND 50),
-    position   integer      NOT NULL DEFAULT 0,  -- left→right render order
-    created_at timestamptz  NOT NULL DEFAULT now(),
-    UNIQUE (event_id, sofa_name)
-);
+  @@unique([eventId, sofaName])
+  @@map("sofas")
+}
 
--- =============================================================================
--- slots
--- =============================================================================
-CREATE TABLE slots (
-    id           uuid PRIMARY KEY DEFAULT gen_random_uuid(),
-    sofa_id      uuid NOT NULL REFERENCES sofas(id) ON DELETE CASCADE,
-    slot_number  integer NOT NULL CHECK (slot_number >= 1),
-    status       slot_status NOT NULL DEFAULT 'available',
-    locked_until timestamptz,                     -- NULL unless status = 'locked'
-    is_secret    boolean     NOT NULL DEFAULT false, -- denormalized from latest booking for public render
-    version      integer     NOT NULL DEFAULT 1,  -- optimistic lock counter (optional safeguard)
-    created_at   timestamptz NOT NULL DEFAULT now(),
-    UNIQUE (sofa_id, slot_number)
-);
+// =============================================================================
+// slots
+// =============================================================================
+model Slot {
+  id          String     @id @default(uuid())
+  sofaId      String     @map("sofa_id")
+  slotNumber  Int        @map("slot_number")
+  status      SlotStatus @default(available)
+  lockedUntil DateTime?  @map("locked_until")           // NULL unless status = 'locked'
+  isSecret    Boolean    @default(false) @map("is_secret")                 // denormalized from latest active booking for public render
+  version     Int        @default(1)                    // optimistic-lock counter (optional safeguard)
+  createdAt   DateTime   @default(now()) @map("created_at")
 
-CREATE INDEX idx_slots_status_locked ON slots (status, locked_until)
-    WHERE status = 'locked';                      -- used by the 15-min expiry worker
-CREATE INDEX idx_slots_sofa          ON slots (sofa_id);
+  sofa     Sofa      @relation(fields: [sofaId], references: [id], onDelete: Cascade)
+  bookings Booking[]
 
+  @@unique([sofaId, slotNumber])
+  @@index([status, lockedUntil])                        // used by the 15-min expiry worker
+  @@map("slots")
+}
 
-**Key relationships:**
-- `users.role` ∈ `('admin', 'guest')`
-- `events.status` ∈ `('draft', 'published', 'active', 'closed', 'cancelled')`
-- `slots.status` ∈ `('available', 'locked', 'booked', 'cancelled')`
-- `bookings.booking_status` ∈ `('hold', 'pending_payment', 'confirmed', 'cancelled', 'refunded')`
-- `payments.status` ∈ `('initialized', 'pending', 'settled', 'failed', 'refunded')`
--- =============================================================================
--- bookings
--- =============================================================================
-CREATE TABLE bookings (
-    id             uuid PRIMARY KEY DEFAULT gen_random_uuid(),
-    booking_code   varchar(12) NOT NULL,          -- human-readable, e.g. 'PTPT-8F3KQ2'
-    user_id        uuid NOT NULL REFERENCES users(id),
-    event_id       uuid NOT NULL REFERENCES events(id),
-    slot_id        uuid NOT NULL REFERENCES slots(id),
-    payment_type   payment_type NOT NULL,         -- 'dp' | 'full'
-    total_amount   integer      NOT NULL CHECK (total_amount > 0),
-    paid_amount    integer      NOT NULL DEFAULT 0 CHECK (paid_amount >= 0),
-    booking_status booking_status NOT NULL DEFAULT 'hold',
-    qr_code_token  text,                          -- signed token for venue scanner
-    created_at     timestamptz NOT NULL DEFAULT now(),
-    confirmed_at   timestamptz,
-    expired_at     timestamptz,
-    UNIQUE (booking_code)
-);
+// =============================================================================
+// bookings
+// =============================================================================
+model Booking {
+  id            String        @id @default(uuid())
+  bookingCode   String        @unique @map("booking_code") @db.VarChar(12) // 'PTPT-8F3KQ2'
+  userId        String        @map("user_id")
+  eventId       String        @map("event_id")
+  slotId        String        @map("slot_id")
+  paymentType   PaymentType   @map("payment_type")                         // 'dp' | 'full'
+  isSecret      Boolean       @default(false) @map("is_secret")
+  totalAmount   Int           @map("total_amount")
+  paidAmount    Int           @default(0) @map("paid_amount")
+  bookingStatus BookingStatus @default(hold) @map("booking_status")
+  qrCodeToken   String?       @map("qr_code_token") @db.Text
+  createdAt     DateTime      @default(now()) @map("created_at")
+  confirmedAt   DateTime?     @map("confirmed_at")
+  expiredAt     DateTime?     @map("expired_at")
 
-CREATE UNIQUE INDEX uq_bookings_slot_active
-    ON bookings (slot_id) WHERE booking_status IN ('hold', 'pending_payment', 'confirmed');
-CREATE INDEX idx_bookings_user        ON bookings (user_id);
-CREATE INDEX idx_bookings_event       ON bookings (event_id);
-CREATE INDEX idx_bookings_status      ON bookings (booking_status);
-CREATE INDEX idx_bookings_created     ON bookings (created_at);
+  user       User          @relation(fields: [userId], references: [id])
+  event      Event         @relation(fields: [eventId], references: [id])
+  slot       Slot          @relation(fields: [slotId], references: [id])
+  payments   Payment[]
+  audits     BookingAudit[]
+  waOutboxes WaOutbox[]
 
--- =============================================================================
--- payments
--- =============================================================================
-CREATE TABLE payments (
-    id                       uuid PRIMARY KEY DEFAULT gen_random_uuid(),
-    booking_id               uuid NOT NULL REFERENCES bookings(id),
-    gateway_transaction_id   varchar(100),        -- Midtrans order_id / Xendit external_id
-    gateway_invoice_url      text,                -- redirect/checkout URL for the user
-    payment_method           varchar(40),         -- 'qris', 'bank_transfer', 'va_bca', ...
-    amount                   integer NOT NULL CHECK (amount > 0),
-    status                   payment_status NOT NULL DEFAULT 'initialized',
-    idempotency_key          varchar(64) NOT NULL,
-    payload                  jsonb,               -- raw gateway payload for audit
-    paid_at                  timestamptz,
-    created_at               timestamptz NOT NULL DEFAULT now(),
-    updated_at               timestamptz NOT NULL DEFAULT now()
-);
+  @@index([userId])
+  @@index([eventId])
+  @@index([bookingStatus])
+  @@index([createdAt])
+  @@map("bookings")
+}
 
-CREATE UNIQUE INDEX uq_payments_gateway_txn   ON payments (gateway_transaction_id) WHERE gateway_transaction_id IS NOT NULL;
-CREATE UNIQUE INDEX uq_payments_idempotency   ON payments (booking_id, idempotency_key);
-CREATE INDEX        idx_payments_booking      ON payments (booking_id);
-CREATE INDEX        idx_payments_status       ON payments (status);
+// =============================================================================
+// payments
+// =============================================================================
+model Payment {
+  id                   String        @id @default(uuid())
+  bookingId            String        @map("booking_id")
+  gatewayTransactionId String?       @unique @map("gateway_transaction_id") @db.VarChar(100)
+  gatewayInvoiceUrl    String?       @map("gateway_invoice_url") @db.Text
+  paymentMethod        String?       @map("payment_method") @db.VarChar(40)  // 'qris', 'bank_transfer', ...
+  amount               Int
+  status               PaymentStatus @default(initialized)
+  idempotencyKey       String        @map("idempotency_key") @db.VarChar(64)
+  payload              Json?                                                  // raw gateway payload for audit
+  paidAt               DateTime?     @map("paid_at")
+  createdAt            DateTime      @default(now()) @map("created_at")
+  updatedAt            DateTime      @updatedAt @map("updated_at")
 
--- =============================================================================
--- booking_audit (append-only event log)
--- =============================================================================
-CREATE TABLE booking_audit (
-    id          uuid PRIMARY KEY DEFAULT gen_random_uuid(),
-    booking_id  uuid NOT NULL REFERENCES bookings(id) ON DELETE CASCADE,
-    action      audit_action NOT NULL,
-    payload     jsonb        NOT NULL DEFAULT '{}'::jsonb,
-    created_at  timestamptz  NOT NULL DEFAULT now()
-);
+  booking Booking @relation(fields: [bookingId], references: [id])
 
-CREATE INDEX idx_audit_booking ON booking_audit (booking_id, created_at);
+  @@unique([bookingId, idempotencyKey])
+  @@index([bookingId])
+  @@index([status])
+  @@map("payments")
+}
+
+// =============================================================================
+// booking_audit (append-only event log)
+// =============================================================================
+model BookingAudit {
+  id        String      @id @default(uuid())
+  bookingId String      @map("booking_id")
+  action    AuditAction
+  payload   Json        @default("{}")
+  createdAt DateTime    @default(now()) @map("created_at")
+
+  booking Booking @relation(fields: [bookingId], references: [id], onDelete: Cascade)
+
+  @@index([bookingId, createdAt])
+  @@map("booking_audit")
+}
+
+// =============================================================================
+// wa_outbox (durable WhatsApp delivery queue — see Section E.2.5)
+// =============================================================================
+model WaOutbox {
+  id          String    @id @default(uuid())
+  bookingId   String    @map("booking_id")
+  template    String    @db.VarChar(40)                 // 'e_ticket' | 'receipt' | ...
+  toPhone     String    @map("to_phone") @db.VarChar(20)
+  payload     Json      @default("{}")
+  status      String    @default("pending") @db.VarChar(20) // pending|sent|failed|dead
+  attempts    Int       @default(0)
+  nextAttempt DateTime  @default(now()) @map("next_attempt")
+  sentAt      DateTime? @map("sent_at")
+  lastError   String?   @map("last_error") @db.Text
+  createdAt   DateTime  @default(now()) @map("created_at")
+
+  booking Booking @relation(fields: [bookingId], references: [id], onDelete: Cascade)
+
+  @@index([status, nextAttempt])
+  @@map("wa_outbox")
+}
 ```
 
+### B.2.1 Migrations workflow
+
+```bash
+npx prisma migrate dev --name init        # dev: generate migration + apply + regenerate client
+npx prisma migrate deploy                 # prod/CI: apply pending migrations
+npx prisma generate                       # (re)generate Prisma Client after schema-only edits
+npx prisma studio                         # visual data browser
+```
+
+- Naming: `@map` / `@@map` keep every table & column `snake_case` in Postgres while the client uses idiomatic `camelCase`.
+- Prisma enums compile to native PostgreSQL `ENUM` types — same set as the old DDL.
+- NULL semantics: Prisma's `@unique` on the nullable `gatewayTransactionId` behaves like the old partial unique index, because PostgreSQL treats multiple `NULL`s as distinct — duplicate webhooks with `NULL` transaction ids can't collide.
+- Money `CHECK` constraints (`price_per_person > 0`, `capacity BETWEEN 1 AND 50`, `amount > 0`, ...) are not declared in the schema; enforce them with **Zod** at the route layer (recommended) or via the B.4 migration SQL.
 
 ---
 
-## B.3 Triggers & Helper Functions
+## B.3 Workflow Note — `updated_at`
 
-### B.3.1 `updated_at` auto-maintenance
+`@updatedAt` on `Event.updatedAt` and `Payment.updatedAt` is maintained **automatically** by the Prisma Client on every `prisma.update` / `prisma.updateMany` call, so the old `set_updated_at()` trigger is **not needed** for Prisma-managed writes. If you ever write those tables with raw SQL, update `updated_at = now()` explicitly.
 
-```sql
-CREATE OR REPLACE FUNCTION set_updated_at() RETURNS trigger AS $$
-BEGIN
-    NEW.updated_at := now();
-    RETURN NEW;
-END; $$ LANGUAGE plpgsql;
+---
 
-CREATE TRIGGER trg_events_updated   BEFORE UPDATE ON events   FOR EACH ROW EXECUTE FUNCTION set_updated_at();
-CREATE TRIGGER trg_payments_updated BEFORE UPDATE ON payments FOR EACH ROW EXECUTE FUNCTION set_updated_at();
+## B.4 Custom SQL Migration (Prisma cannot express these)
+
+Prisma has no syntax for partial indexes, functions, or triggers. Add them to the first migration:
+
+```bash
+npx prisma migrate dev --name add_booking_code_fn --create-only
+# → edit the generated SQL file in prisma/migrations/<id>_add_booking_code_fn/
+# → paste the statements below
+npx prisma migrate dev        # apply + regenerate client
 ```
 
-### B.3.2 Booking code generator (collision-safe, retry loop)
-
 ```sql
+-- 1) Booking-code generator (collision-safe retry loop)
 CREATE OR REPLACE FUNCTION generate_booking_code() RETURNS varchar AS $$
 DECLARE
     code varchar;
@@ -295,55 +357,100 @@ BEGIN
     END LOOP;
     RETURN code;
 END; $$ LANGUAGE plpgsql;
+
+-- 2) ONE active booking per slot, enforced by the DB.
+--    Prisma cannot declare partial indexes — this is the load-bearing
+--    invariant that makes the atomic lock (Section C) watertight.
+CREATE UNIQUE INDEX uq_bookings_slot_active
+    ON bookings (slot_id) WHERE booking_status IN ('hold', 'pending_payment', 'confirmed');
+
+-- 3) Optional: `updated_at` trigger if any service writes via raw SQL
+CREATE OR REPLACE FUNCTION set_updated_at() RETURNS trigger AS $$
+BEGIN
+    NEW.updated_at := now();
+    RETURN NEW;
+END; $$ LANGUAGE plpgsql;
+
+CREATE TRIGGER trg_events_updated   BEFORE UPDATE ON events   FOR EACH ROW EXECUTE FUNCTION set_updated_at();
+CREATE TRIGGER trg_payments_updated BEFORE UPDATE ON payments FOR EACH ROW EXECUTE FUNCTION set_updated_at();
+
+-- 4) Optional: pg_cron (standalone Postgres) for the 15-min expiry worker —
+--    or run it from the app via Vercel Cron / node-cron (see Section C.3).
+-- CREATE EXTENSION IF NOT EXISTS pg_cron;
 ```
 
-### B.3.3 Realtime broadcast (Supabase Realtime)
-
-Enable streaming for the slot map so connected clients get live pushes:
-
-```sql
-ALTER PUBLICATION supabase_realtime ADD TABLE slots;
-ALTER PUBLICATION supabase_realtime ADD TABLE bookings;
-```
+> **Removed vs. the old Supabase flow:** `ALTER PUBLICATION supabase_realtime ...` is gone. On standalone PostgreSQL, realtime is delivered by client polling + optimistic UI (and optionally a Redis pub/sub → WebSocket gateway), not by Supabase Realtime — see Section C.3.4 and the README ADR table.
 
 ---
 
-## B.4 SQL Queries Reference
+## B.5 Prisma Queries Reference
 
-### B.4.1 Seat map query (public, masked)
+### B.5.1 Seat map query (public, masked)
 
-```sql
-SELECT
-    s.id,
-    s.slot_number,
-    s.status,
-    s.locked_until,
-    s.is_secret,
-    CASE
-        WHEN s.status = 'booked' AND s.is_secret THEN 'Secret ✅'
-        WHEN s.status = 'booked' THEN b_user.full_name
-        ELSE NULL
-    END AS display_name
-FROM slots s
-JOIN sofas  f  ON f.id = s.sofa_id
-LEFT JOIN bookings b ON b.slot_id = s.id
-    AND b.booking_status IN ('hold', 'pending_payment', 'confirmed')
-LEFT JOIN users b_user ON b_user.id = b.user_id
-WHERE f.event_id = $1
-ORDER BY f.position, s.slot_number;
+```ts
+// app/api/events/[id]/route.ts — public seat map
+import { prisma } from "@/lib/prisma";
+
+const ACTIVE = ["hold", "pending_payment", "confirmed"] as const;
+
+const event = await prisma.event.findUnique({
+  where: { id: eventId },
+  select: {
+    id: true, title: true, venueName: true, eventDate: true,
+    pricePerPerson: true, minDpAmount: true, inclusions: true,
+    terms: true, status: true,
+    sofas: {
+      orderBy: { position: "asc" },
+      select: {
+        id: true, sofaName: true,
+        slots: {
+          orderBy: { slotNumber: "asc" },
+          select: {
+            id: true, slotNumber: true, status: true,
+            lockedUntil: true, isSecret: true,
+            bookings: {                        // only the live booking for this slot
+              where: { bookingStatus: { in: ACTIVE } },
+              take: 1,
+              select: { isSecret: true, user: { select: { fullName: true } } },
+            },
+          },
+        },
+      },
+    },
+  },
+});
+
+if (!event) return new Response("Not found", { status: 404 });
+
+// mask the identity — never leak it at the API boundary
+const maskedSlots = event.sofas.map((sofa) => ({
+  ...sofa,
+  slots: sofa.slots.map((slot) => {
+    const active = slot.bookings[0];
+    const displayName = slot.status === "booked"
+      ? (active?.isSecret ? "Secret ✅" : active?.user.fullName ?? null)
+      : null;
+    const { bookings, ...rest } = slot;
+    return { ...rest, displayName };
+  }),
+}));
 ```
 
-> **Note:** for `hold`/`pending_payment` bookings the name is never shown publicly — only the lock state with countdown.
+> **Note:** for `hold`/`pending_payment` bookings the name is never shown publicly — only the lock state with countdown (status ≠ `booked`, so `displayName` stays `null`).
 
-### B.4.2 Occupancy summary
+### B.5.2 Occupancy summary
 
-```sql
-SELECT
-    count(*) FILTER (WHERE status = 'available') AS available,
-    count(*) FILTER (WHERE status = 'locked')    AS locked,
-    count(*) FILTER (WHERE status = 'booked')    AS booked,
-    count(*) AS total
-FROM slots s JOIN sofas f ON f.id = s.sofa_id
-WHERE f.event_id = $1;
+```ts
+const groups = await prisma.slot.groupBy({
+  by: ["status"],
+  where: { sofa: { eventId } },
+  _count: { _all: true },
+});
+
+const occupancy = {
+  available: groups.find((g) => g.status === "available")?._count._all ?? 0,
+  locked:    groups.find((g) => g.status === "locked")?._count._all ?? 0,
+  booked:    groups.find((g) => g.status === "booked")?._count._all ?? 0,
+  total:     groups.reduce((sum, g) => sum + g._count._all, 0),
+};
 ```
-
