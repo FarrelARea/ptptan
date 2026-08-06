@@ -92,7 +92,8 @@ model Event {
   createdBy      String      @map("created_by")
   title          String      @db.VarChar(200)
   venueName      String      @map("venue_name") @db.VarChar(200)
-  eventDate      DateTime    @map("event_date")
+  eventDate      DateTime    @map("event_date")  // start time (date + jam mulai)
+  endTime        DateTime?   @map("end_time")    // NULL bila belum diatur; lewat endTime → auto-closed
   pricePerPerson Int         @map("price_per_person")
   minDpAmount    Int         @map("min_dp_amount")
   inclusions     String?     @db.Text          // "2 Bottle + Mixer"

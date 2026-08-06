@@ -1,36 +1,55 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# PTPT Party — Web App (Next.js)
 
-## Getting Started
+> Party crowdfunding · sofa slot management · split-pay bookings.
+> Docs: `../docs/01-PRD.md`, `../docs/02-database.md`, `../docs/04-uiux.md`.
 
-First, run the development server:
+## Getting started
 
 ```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+npm install
+
+# 1. Local PostgreSQL (port 5433)
+docker compose up -d
+cp .env.example .env   # then set DATABASE_URL to the compose port:
+# DATABASE_URL="postgresql://ptpt:ptpt@localhost:5433/ptpt?schema=public"
+# (or create your own DB and point DATABASE_URL there)
+
+# 2. Apply migrations + seed demo data
+npm run db:deploy
+npm run db:seed        # 2 events, 5 bookings demo
+
+# 3. Run
+npm run dev            # http://localhost:3000
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+## Admin Panel (`/admin`)
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+The admin panel lives under `/admin` and is the current sprint focus:
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+| Route | Purpose |
+|-------|---------|
+| `/admin` | Host dashboard — KPIs (terkumpul/pending/booked/holds), occupancy bar, bookings table with actions, recent payouts, CSV export |
+| `/admin/events` | Event list with occupancy + revenue, publish / close / cancel / delete |
+| `/admin/events/new` | Event builder — detail + sofa configuration (slots auto-created) |
+| `/admin/events/[id]` | Event detail — seat map (admin view w/ real names), KPIs, bookings |
+| `/admin/bookings` | All bookings with status filters |
 
-## Learn More
+### Admin API (REST, `x-admin-key` header)
 
-To learn more about Next.js, take a look at the following resources:
+- `GET|POST /api/admin/events`
+- `GET|PATCH|DELETE /api/admin/events/[id]`
+- `GET /api/admin/bookings`
+- `PATCH /api/admin/bookings/[id]` — `{ action: "settle"|"release"|"cancel"|"refund" }`
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+Set `ADMIN_KEY` in `.env`; every request must send it as `x-admin-key`. The in-panel
+mutations run through **Server Actions** (`lib/admin-actions.ts`) so the key never
+reaches the browser. All overrides write a `booking_audit` trail (docs §C.5).
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+### Notes
 
-## Deploy on Vercel
+- Pages degrade gracefully when the DB is unreachable (empty-state hint).
+- Authentication for the panel itself is not built yet (sprint backlog) — pages are
+  server-rendered and mutations are origin-checked, but wire in a real auth layer
+  before production.
+- Design system: "Nightshift" tokens in `app/globals.css` (docs/04-uiux.md §D.1).
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.

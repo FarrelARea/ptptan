@@ -4,9 +4,11 @@
 
 APPS        := apps
 NPM         := npm
+DOCKER      ?= docker compose
 
 .PHONY: help install dev build start lint \
-        db-generate db-migrate db-deploy db-studio \
+        up down \
+        db-generate db-migrate db-deploy db-seed db-studio \
         setup
 
 help: ## Show available targets
@@ -32,6 +34,14 @@ start: ## Start the production server (requires `make build`)
 lint: ## Run ESLint
 	cd $(APPS) && $(NPM) run lint
 
+## --- Docker ---
+
+up: ## Start local dev database (PostgreSQL via Docker)
+	cd $(APPS) && $(DOCKER) up -d
+
+down: ## Stop and remove local dev database containers (data volume persists)
+	cd $(APPS) && $(DOCKER) down
+
 ## --- Database (Prisma) ---
 
 db-generate: ## Generate the Prisma client
@@ -42,6 +52,9 @@ db-migrate: ## Create and apply a new Prisma migration (dev)
 
 db-deploy: ## Apply existing migrations to the database (prod)
 	cd $(APPS) && $(NPM) run db:deploy
+
+db-seed: ## Seed the database with demo data
+	cd $(APPS) && $(NPM) run db:seed
 
 db-studio: ## Open Prisma Studio
 	cd $(APPS) && $(NPM) run db:studio

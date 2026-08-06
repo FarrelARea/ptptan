@@ -1,0 +1,24 @@
+# Local dev database for PTPT Party.
+# Run:  docker compose up -d
+# Then point DATABASE_URL to port 5433 (or change the port below):
+#   postgresql://ptpt:ptpt@localhost:5433/ptpt?schema=public
+services:
+  db:
+    image: postgres:15-alpine
+    container_name: ptpt-postgres
+    environment:
+      POSTGRES_USER: ptpt
+      POSTGRES_PASSWORD: ptpt
+      POSTGRES_DB: ptpt
+    ports:
+      - "5433:5432"
+    volumes:
+      - ptpt_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ptpt -d ptpt"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+volumes:
+  ptpt_pgdata:
