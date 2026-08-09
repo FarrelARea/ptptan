@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { MapPin, Calendar, Clock, Tag, FileText } from "lucide-react";
 import { getSiteEvent } from "@/lib/site-queries";
@@ -5,6 +6,28 @@ import { formatIDR, formatDate, formatTime } from "@/lib/format";
 import { EventDetailInteractive } from "@/components/site/event-detail";
 
 export const dynamic = "force-dynamic";
+
+export async function generateMetadata({
+  params,
+}: {
+  params: Promise<{ id: string }>;
+}): Promise<Metadata> {
+  const { id } = await params;
+  const res = await getSiteEvent(id);
+  if (!res.ok) return { title: "PTPT·PARTY" };
+
+  const { event } = res.data;
+  const meta: Metadata = {
+    title: `${event.title} · PTPT·PARTY`,
+    description: `${event.venueName} — ${formatDate(event.eventDate)} · ${formatIDR(event.pricePerPerson)}/person`,
+    openGraph: {
+      title: event.title,
+      description: `${event.venueName} · ${formatDate(event.eventDate)} · ${formatIDR(event.pricePerPerson)}/person`,
+      type: "website",
+    },
+  };
+  return meta;
+}
 
 export default async function EventDetailPage({
   params,
@@ -23,7 +46,7 @@ export default async function EventDetailPage({
     );
   }
 
-  const { event, occupancy, sofas } = res.data;
+  const { event, occupancy } = res.data;
 
   return (
     <div className="mx-auto max-w-2xl px-4 py-4 sm:py-6">
@@ -56,9 +79,6 @@ export default async function EventDetailPage({
               / person
             </small>
           </span>
-          <span className="inline-flex items-center gap-1 rounded-full bg-accent/10 px-2.5 py-0.5 text-xs font-semibold text-accent ring-1 ring-inset ring-accent/20">
-            Min DP {formatIDR(event.minDpAmount)}
-          </span>
         </div>
 
         {/* Inclusions + terms */}
@@ -78,10 +98,8 @@ export default async function EventDetailPage({
         )}
       </section>
 
-      {/* Client-side seat map + checkout sheet */}
+      {/* Client-side booking (count) + checkout sheet */}
       <EventDetailInteractive
-        eventId={event.id}
-        sofas={sofas}
         occupancy={occupancy}
         eventInfo={event}
       />

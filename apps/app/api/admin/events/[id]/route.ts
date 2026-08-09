@@ -7,21 +7,13 @@ export const dynamic = "force-dynamic";
 
 type Ctx = { params: Promise<{ id: string }> };
 
-/** GET /api/admin/events/:id — single event + sofas + slots. */
+/** GET /api/admin/events/:id — single event (count-only). */
 export async function GET(_req: NextRequest, ctx: Ctx) {
   const denied = requireAdmin(_req);
   if (denied) return denied;
   const { id } = await ctx.params;
   try {
-    const event = await prisma.event.findUnique({
-      where: { id },
-      include: {
-        sofas: {
-          orderBy: { position: "asc" },
-          include: { slots: { orderBy: { slotNumber: "asc" } } },
-        },
-      },
-    });
+    const event = await prisma.event.findUnique({ where: { id } });
     if (!event) return NextResponse.json({ ok: false, error: "Event not found" }, { status: 404 });
     return NextResponse.json({ ok: true, data: event });
   } catch (err) {
@@ -39,7 +31,7 @@ type PatchEventBody = {
   eventDate?: string;
   endTime?: string | null;
   pricePerPerson?: number;
-  minDpAmount?: number;
+  capacity?: number;
   inclusions?: string | null;
   terms?: string | null;
 };
@@ -63,7 +55,7 @@ export async function PATCH(req: NextRequest, ctx: Ctx) {
   }
 }
 
-/** DELETE /api/admin/events/:id — cascade deletes sofas/slots (and bookings). */
+/** DELETE /api/admin/events/:id — cascade deletes bookings/payments/audit. */
 export async function DELETE(req: NextRequest, ctx: Ctx) {
   const denied = requireAdmin(req);
   if (denied) return denied;

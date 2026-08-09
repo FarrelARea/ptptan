@@ -19,10 +19,9 @@ export async function GET(req: NextRequest) {
         eventDate: true,
         endTime: true,
         pricePerPerson: true,
-        minDpAmount: true,
+        capacity: true,
         status: true,
         createdAt: true,
-        sofas: { select: { _count: { select: { slots: true } } } },
       },
     });
     return NextResponse.json({ ok: true, data: events });
@@ -40,14 +39,13 @@ type CreateEventBody = {
   eventDate?: string;
   endTime?: string | null;
   pricePerPerson?: number | string;
-  minDpAmount?: number | string;
+  capacity?: number | string;
   inclusions?: string | null;
   terms?: string | null;
   status?: "draft" | "published";
-  sofas?: { sofaName?: string; capacity?: number | string }[];
 };
 
-/** POST /api/admin/events — create event + sofas + slots in one transaction. */
+/** POST /api/admin/events — create event (count-only capacity). */
 export async function POST(req: NextRequest) {
   const denied = requireAdmin(req);
   if (denied) return denied;
@@ -75,20 +73,15 @@ export async function POST(req: NextRequest) {
   }
 
   const price = Number(body.pricePerPerson);
-  const dp = Number(body.minDpAmount);
+  const capacity = Number(body.capacity);
   if (!Number.isFinite(price) || price <= 0) {
     return NextResponse.json({ ok: false, error: "pricePerPerson harus > 0" }, { status: 400 });
   }
-  if (!Number.isFinite(dp) || dp < 0 || dp > price) {
+  if (!Number.isFinite(capacity) || capacity < 1) {
     return NextResponse.json(
-      { ok: false, error: "minDpAmount harus antara 0 dan pricePerPerson" },
+      { ok: false, error: "capacity harus bilangan bulat minimal 1" },
       { status: 400 }
     );
-  }
-
-  const sofaRows = Array.isArray(body.sofas) ? body.sofas : [];
-  if (sofaRows.length === 0) {
-    return NextResponse.json({ ok: false, error: "Minimal satu sofa diperlukan" }, { status: 400 });
   }
 
   try {
@@ -98,14 +91,10 @@ export async function POST(req: NextRequest) {
       eventDate: body.eventDate,
       endTime,
       pricePerPerson: price,
-      minDpAmount: dp,
+      capacity,
       inclusions: body.inclusions ?? null,
       terms: body.terms ?? null,
       status: body.status ?? "draft",
-      sofas: sofaRows.map((s) => ({
-        sofaName: s.sofaName ?? "",
-        capacity: Number(s.capacity) || 1,
-      })),
     });
     return NextResponse.json({ ok: true, data: event }, { status: 201 });
   } catch (err) {

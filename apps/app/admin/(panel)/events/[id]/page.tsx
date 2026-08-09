@@ -1,11 +1,10 @@
 import { notFound } from "next/navigation";
-import { CalendarDays, Ticket, Banknote, UserRound } from "lucide-react";
-import { getBookings, getEventDetail } from "@/lib/admin-queries";
-import { DbUnavailable, EmptyState, KpiCard, PageHeader } from "@/components/admin/ui";
+import { Banknote, UserRound, Users } from "lucide-react";
+import { getEventDetail } from "@/lib/admin-queries";
+import { DbUnavailable, KpiCard, PageHeader } from "@/components/admin/ui";
 import { StatusBadge } from "@/components/admin/status-badge";
 import { EventStatusActions } from "@/components/admin/event-actions";
 import { BookingsTable } from "@/components/admin/bookings-table";
-import { SlotGrid, SlotLegend } from "@/components/admin/slot-grid";
 import { formatDate, formatIDR, formatTime } from "@/lib/format";
 import type { EventSummary } from "@/lib/types";
 
@@ -29,9 +28,7 @@ export default async function AdminEventDetailPage({
     );
   }
 
-  const { event, occupancy, sofas } = res.data;
-  const bookingRes = await getBookings({ eventId: id });
-  const bookings = bookingRes.ok ? bookingRes.data : [];
+  const { event, occupancy, bookings } = res.data;
 
   const summary: EventSummary = {
     id: event.id,
@@ -40,13 +37,12 @@ export default async function AdminEventDetailPage({
     eventDate: event.eventDate,
     endTime: event.endTime,
     pricePerPerson: event.pricePerPerson,
-    minDpAmount: event.minDpAmount,
+    capacity: event.capacity,
     status: event.status,
     statusLabel: event.statusLabel,
     statusTone: event.statusTone,
-    totalSeats: occupancy.totalSeats,
-    bookedSeats: occupancy.bookedSeats,
-    lockedSeats: occupancy.lockedSeats,
+    totalBooked: occupancy.totalBooked,
+    activeHolds: occupancy.activeHolds,
     availableSeats: occupancy.availableSeats,
     collected: occupancy.collected,
     pending: occupancy.pending,
@@ -73,35 +69,19 @@ export default async function AdminEventDetailPage({
       {/* Meta info */}
       <section className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
         <InfoCell icon={<Banknote className="h-4 w-4 text-lime" />} label="Harga / Orang" value={formatIDR(event.pricePerPerson)} />
-        <InfoCell icon={<Ticket className="h-4 w-4 text-warn" />} label="Min DP" value={formatIDR(event.minDpAmount)} />
-        <InfoCell icon={<UserRound className="h-4 w-4 text-accent" />} label="Inclusions" value={event.inclusions ?? "—"} />
-        <InfoCell icon={<CalendarDays className="h-4 w-4 text-accent-2" />} label="Terms" value={event.terms ?? "—"} />
+        <InfoCell icon={<Users className="h-4 w-4 text-accent" />} label="Kapasitas" value={`${event.capacity} peserta`} />
+        <InfoCell icon={<UserRound className="h-4 w-4 text-accent-2" />} label="Inclusions" value={event.inclusions ?? "—"} />
       </section>
 
       {/* KPIs */}
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         <KpiCard label="Terkumpul" value={formatIDR(occupancy.collected)} valueClass="text-lime" delta="payment settled" />
         <KpiCard label="Pending" value={formatIDR(occupancy.pending)} valueClass="text-warn" delta="menunggu gateway" />
-        <KpiCard label="Seat Booked" value={`${occupancy.bookedSeats}/${occupancy.totalSeats}`} valueClass="text-accent" delta="terisi" />
-        <KpiCard label="Hold Aktif" value={String(occupancy.lockedSeats)} valueClass="text-accent-2" delta="locked < 15 mnt" />
+        <KpiCard label="Peserta Booked" value={`${occupancy.totalBooked}/${occupancy.capacity}`} valueClass="text-accent" delta="terisi" />
+        <KpiCard label="Hold / Pending" value={String(occupancy.activeHolds)} valueClass="text-accent-2" delta="sedang dikunci" />
       </div>
 
-      {/* Seat map */}
-      <section className="space-y-4">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <h2 className="text-[13px] font-semibold uppercase tracking-[0.08em] text-ink-2">
-            Seat Map — Admin View
-          </h2>
-          <SlotLegend />
-        </div>
-        {sofas.length === 0 ? (
-          <EmptyState title="Belum ada sofa" description="Event ini belum punya sofa & slot kursi." />
-        ) : (
-          <SlotGrid sofas={sofas} />
-        )}
-      </section>
-
-      {/* Bookings for this event */}
+      {/* Bookings */}
       <BookingsTable bookings={bookings} emptyTitle="Belum ada booking untuk event ini." />
     </div>
   );

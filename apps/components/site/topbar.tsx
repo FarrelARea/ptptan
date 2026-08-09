@@ -3,10 +3,10 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useState } from "react";
-import { ArrowLeft, LayoutDashboard, Share2 } from "lucide-react";
+import { ArrowLeft, LayoutDashboard, Share2, User } from "lucide-react";
 import { useToast } from "@/components/site/site-toast";
 
-export function SiteTopbar() {
+export function SiteTopbar({ user }: { user: { name: string } | null }) {
   const pathname = usePathname();
   const { show } = useToast();
   const [sharing, setSharing] = useState(false);
@@ -57,6 +57,24 @@ export function SiteTopbar() {
           <Share2 className="h-4 w-4" />
         </button>
       ) : null}
+
+      {user ? (
+        <Link
+          href="/account"
+          className="flex items-center gap-2 rounded-full border border-edge px-2.5 py-1 text-xs font-medium text-ink-2 transition-colors hover:bg-surface hover:text-ink"
+          title={user.name}
+        >
+          <User className="h-4 w-4" />
+          <span className="hidden max-w-[10rem] truncate sm:inline">{user.name}</span>
+        </Link>
+      ) : (
+        <Link
+          href="/login"
+          className="flex h-8 items-center gap-1.5 rounded-lg border border-edge px-2.5 text-xs font-medium text-ink-2 transition-colors hover:bg-surface hover:text-ink"
+        >
+          <User className="h-3.5 w-3.5" /> Masuk
+        </Link>
+      )}
 
       <Link
         href="/admin"

@@ -9,20 +9,38 @@ import {
   Plus,
   Home,
   Shield,
+  Users,
+  UserCog,
+  LogOut,
+  Wallet,
 } from "lucide-react";
+import { logoutAction } from "@/lib/auth/actions";
 
-const links = [
+const baseLinks = [
   { href: "/admin", label: "Dashboard", icon: LayoutDashboard, exact: true },
   { href: "/admin/events", label: "Events", icon: CalendarDays },
   { href: "/admin/bookings", label: "Bookings", icon: Ticket },
+  { href: "/admin/wallet", label: "Wallet", icon: Wallet },
 ];
 
 function isActive(pathname: string, href: string, exact?: boolean) {
   return exact ? pathname === href : pathname.startsWith(href);
 }
 
-export function AdminSidebar() {
+export function AdminSidebar({
+  isSuperadmin,
+  userName,
+}: {
+  isSuperadmin: boolean;
+  userName: string | null;
+}) {
   const pathname = usePathname();
+
+  const superadminLinks: typeof baseLinks = [
+    { href: "/admin/customers", label: "Customers", icon: Users },
+    { href: "/admin/admins", label: "Admins", icon: UserCog },
+  ];
+  const links = isSuperadmin ? [...baseLinks, ...superadminLinks] : baseLinks;
 
   const linkClass = (href: string, exact?: boolean) =>
     `flex items-center gap-3 rounded-xl px-3 py-2 text-sm font-medium transition-colors ${
@@ -41,9 +59,15 @@ export function AdminSidebar() {
             <em className="text-accent not-italic">PARTY</em>
           </span>
           <span className="inline-flex items-center gap-1 rounded-full bg-accent-2/10 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-accent-2 ring-1 ring-inset ring-accent-2/30">
-            <Shield className="h-2.5 w-2.5" /> Admin
+            <Shield className="h-2.5 w-2.5" /> {isSuperadmin ? "Superadmin" : "Admin"}
           </span>
         </Link>
+
+        {userName && (
+          <div className="mt-1 px-2 text-xs text-ink-3">
+            Masuk sebagai <span className="font-medium text-ink-2">{userName}</span>
+          </div>
+        )}
 
         <nav className="mt-4 flex flex-col gap-1">
           {links.map((l) => (
@@ -67,6 +91,14 @@ export function AdminSidebar() {
           >
             <Home className="h-4 w-4" /> Kembali ke situs
           </Link>
+          <form action={logoutAction}>
+            <button
+              type="submit"
+              className="flex w-full items-center gap-3 rounded-xl px-3 py-2 text-sm font-medium text-ink-3 transition-colors hover:bg-surface hover:text-danger"
+            >
+              <LogOut className="h-4 w-4" /> Keluar
+            </button>
+          </form>
         </div>
       </aside>
 
@@ -77,7 +109,7 @@ export function AdminSidebar() {
           <em className="text-accent not-italic">PARTY</em>
         </Link>
         <span className="inline-flex items-center gap-1 rounded-full bg-accent-2/10 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-accent-2">
-          <Shield className="h-2.5 w-2.5" /> Admin
+          <Shield className="h-2.5 w-2.5" /> {isSuperadmin ? "Superadmin" : "Admin"}
         </span>
         <span className="ml-auto" />
         <Link href="/admin/events/new" aria-label="Buat event" className="icon-btn">

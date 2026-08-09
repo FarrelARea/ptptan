@@ -22,7 +22,6 @@ export async function GET(req: NextRequest) {
       include: {
         user: { select: { fullName: true, phoneNumber: true } },
         event: { select: { id: true, title: true } },
-        slot: { include: { sofa: { select: { sofaName: true, position: true } } } },
         payments: { orderBy: { createdAt: "asc" } },
       },
     });

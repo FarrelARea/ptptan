@@ -1,35 +1,28 @@
 "use client";
 
 import { useState, useEffect, useCallback } from "react";
-import { Loader2, Lock, EyeOff, CreditCard, QrCode, Landmark, CheckCircle2, MessageCircle } from "lucide-react";
+import { Loader2, Lock, CreditCard, QrCode, Landmark, CheckCircle2, MessageCircle, Download } from "lucide-react";
 import { formatIDR } from "@/lib/format";
-import type { PublicSlot } from "@/lib/types";
 import { useToast } from "@/components/site/site-toast";
+import { saveHold, clearHold } from "@/lib/hold-local";
+import { downloadETicketPdf } from "@/lib/e-ticket-pdf";
 
 // ---------------------------------------------------------------------------
 // Types
 // ---------------------------------------------------------------------------
 
-type SlotInfo = {
-  slotId: string;
-  sofaName: string;
-  slotNumber: number;
-  status: PublicSlot["status"];
-};
-
 type EventInfo = {
   id: string;
   pricePerPerson: number;
-  minDpAmount: number;
   title: string;
   venueName: string;
   eventDate: string;
 };
 
-type HoldData = {
+export type HoldData = {
   bookingId: string;
   bookingCode: string;
-  paymentType: "dp" | "full";
+  quantity: number;
   totalAmount: number;
   payableAmount: number;
   expiresAt: string; // ISO
@@ -37,11 +30,10 @@ type HoldData = {
 
 type TicketData = {
   bookingCode: string;
-  seatLabel: string;
+  quantity: number;
   eventTitle: string;
   fullName: string;
-  isSecret: boolean;
-  paymentType: "dp" | "full";
+  paymentType: "full";
   paidAmount: number;
   phoneNumber: string;
 };
@@ -49,16 +41,18 @@ type TicketData = {
 type View = "form" | "hold" | "payment" | "ticket";
 
 type Props = {
-  slot: SlotInfo | null;
+  quantity: number;
   event: EventInfo;
+  open: boolean;
   onClose: () => void;
+  resume?: HoldData | null;
 };
 
 // ---------------------------------------------------------------------------
 // Countdown hook
 // ---------------------------------------------------------------------------
 
-function useCountdown(targetIso: string) {
+export function useCountdown(targetIso: string) {
   const [remaining, setRemaining] = useState(() =>
     Math.max(0, Math.floor((new Date(targetIso).getTime() - Date.now()) / 1000))
   );
@@ -79,31 +73,21 @@ function useCountdown(targetIso: string) {
 }
 
 // ---------------------------------------------------------------------------
-// Seat label helper
-// ---------------------------------------------------------------------------
-
-function seatLabel(sofaName: string, slotNumber: number): string {
-  return `${sofaName} · Seat ${String(slotNumber).padStart(2, "0")}`;
-}
-
-// ---------------------------------------------------------------------------
 // Main component
 // ---------------------------------------------------------------------------
 
-export function CheckoutSheet({ slot, event, onClose }: Props) {
+export function CheckoutSheet({ quantity, event, open, onClose, resume }: Props) {
   const { show } = useToast();
-  const [view, setView] = useState<View>("form");
+  const [view, setView] = useState<View>(resume ? "payment" : "form");
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   // Form state
   const [name, setName] = useState("");
   const [phone, setPhone] = useState("+62");
-  const [paymentType, setPaymentType] = useState<"dp" | "full">("dp");
-  const [isSecret, setIsSecret] = useState(false);
 
-  // Hold result
-  const [holdData, setHoldData] = useState<HoldData | null>(null);
+  // Hold result (seeded from a resumed hold; fresh bookings start null)
+  const [holdData, setHoldData] = useState<HoldData | null>(resume ?? null);
 
   // Payment method
   const [payMethod, setPayMethod] = useState<"qris" | "va">("qris");
@@ -111,26 +95,12 @@ export function CheckoutSheet({ slot, event, onClose }: Props) {
   // Ticket result
   const [ticketData, setTicketData] = useState<TicketData | null>(null);
 
-  const isOpen = slot !== null;
-
-  // Reset state when sheet opens with new slot
-  useEffect(() => {
-    if (isOpen) {
-      setView("form");
-      setError(null);
-      setPending(false);
-      setHoldData(null);
-      setTicketData(null);
-      setPayMethod("qris");
-    }
-  }, [isOpen, slot?.slotId]);
-
   // Compute payable
-  const payable = paymentType === "dp" ? event.minDpAmount : event.pricePerPerson;
+  const total = event.pricePerPerson * quantity;
 
   // Submit hold
   const handleHold = useCallback(async () => {
-    if (!slot || pending) return;
+    if (pending) return;
     setError(null);
 
     if (!name.trim() || name.trim().length < 2) {
@@ -149,27 +119,34 @@ export function CheckoutSheet({ slot, event, onClose }: Props) {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           event_id: event.id,
-          slot_id: slot.slotId,
+          quantity,
           full_name: name.trim(),
           phone_number: phone,
-          payment_type: paymentType,
-          is_secret: isSecret,
         }),
       });
       const json = await res.json();
 
       if (!res.ok) {
-        setError(json.error || "Gagal mengunci kursi");
+        setError(json.error || "Gagal mengunci slot");
         return;
       }
 
       setHoldData({
         bookingId: json.data.bookingId,
         bookingCode: json.data.bookingCode,
-        paymentType: json.data.paymentType,
+        quantity: json.data.quantity,
         totalAmount: json.data.totalAmount,
         payableAmount: json.data.payableAmount,
         expiresAt: json.data.expiresAt,
+      });
+      saveHold({
+        bookingId: json.data.bookingId,
+        bookingCode: json.data.bookingCode,
+        quantity: json.data.quantity,
+        payableAmount: json.data.payableAmount,
+        expiresAt: json.data.expiresAt,
+        eventId: event.id,
+        phoneNumber: phone,
       });
       setView("hold");
     } catch {
@@ -177,7 +154,7 @@ export function CheckoutSheet({ slot, event, onClose }: Props) {
     } finally {
       setPending(false);
     }
-  }, [slot, pending, name, phone, paymentType, isSecret, event, payMethod]);
+  }, [pending, name, phone, quantity, event]);
 
   // Submit simulated payment
   const handleSimulate = useCallback(async () => {
@@ -201,14 +178,14 @@ export function CheckoutSheet({ slot, event, onClose }: Props) {
 
       setTicketData({
         bookingCode: json.data.bookingCode,
-        seatLabel: json.data.seatLabel,
+        quantity: json.data.quantity,
         eventTitle: json.data.eventTitle,
         fullName: json.data.fullName,
-        isSecret: json.data.isSecret,
         paymentType: json.data.paymentType,
         paidAmount: json.data.paidAmount,
         phoneNumber: json.data.phoneNumber,
       });
+      clearHold();
       setView("ticket");
       show("Pembayaran berhasil! 🎉");
     } catch {
@@ -218,9 +195,7 @@ export function CheckoutSheet({ slot, event, onClose }: Props) {
     }
   }, [holdData, pending, payMethod, show]);
 
-  if (!isOpen || !slot) return null;
-
-  const label = seatLabel(slot.sofaName, slot.slotNumber);
+  if (!open) return null;
 
   return (
     <>
@@ -240,12 +215,12 @@ export function CheckoutSheet({ slot, event, onClose }: Props) {
         {/* Header */}
         <div className="flex flex-wrap items-center justify-between gap-2 border-b border-edge px-4 pb-3">
           <div>
-            <h3 className="text-sm font-bold text-ink">Pilih Kursi</h3>
-            <span className="font-mono text-xs text-ink-3">{label}</span>
+            <h3 className="text-sm font-bold text-ink">Booking Peserta</h3>
+            <span className="font-mono text-xs text-ink-3">{quantity} peserta</span>
           </div>
           <span className="font-display text-base font-bold text-ink">
-            {formatIDR(event.pricePerPerson)}
-            <small className="text-xs text-ink-3 font-normal"> / person</small>
+            {formatIDR(total)}
+            <small className="text-xs text-ink-3 font-normal"> total</small>
           </span>
         </div>
 
@@ -253,13 +228,10 @@ export function CheckoutSheet({ slot, event, onClose }: Props) {
           {/* ===== FORM VIEW ===== */}
           {view === "form" && (
             <div className="space-y-4">
-              {/* Price badges */}
+              {/* Price badge */}
               <div className="flex flex-wrap items-center gap-2">
                 <span className="inline-flex items-center gap-1 rounded-full bg-lime/10 px-2.5 py-1 text-xs font-semibold text-lime ring-1 ring-inset ring-lime/20">
-                  Full {formatIDR(event.pricePerPerson)}
-                </span>
-                <span className="inline-flex items-center gap-1 rounded-full bg-accent/10 px-2.5 py-1 text-xs font-semibold text-accent ring-1 ring-inset ring-accent/20">
-                  Min DP {formatIDR(event.minDpAmount)}
+                  Full Payment {formatIDR(total)}
                 </span>
               </div>
 
@@ -297,106 +269,11 @@ export function CheckoutSheet({ slot, event, onClose }: Props) {
                 </span>
               </label>
 
-              {/* Payment type */}
-              <div>
-                <div className="mb-2 text-[11px] font-semibold uppercase tracking-[0.03em] text-ink-3">
-                  Pembayaran
-                </div>
-                <div className="grid gap-2">
-                  <button
-                    type="button"
-                    onClick={() => setPaymentType("dp")}
-                    className={`flex items-center gap-3 rounded-xl border px-3 py-3 text-left transition-colors ${
-                      paymentType === "dp"
-                        ? "border-accent/40 bg-accent/10 text-ink"
-                        : "border-edge bg-canvas/40 text-ink-2 hover:bg-elevated/30"
-                    }`}
-                  >
-                    <span
-                      className={`flex h-4 w-4 shrink-0 items-center justify-center rounded-full border-2 ${
-                        paymentType === "dp" ? "border-accent" : "border-ink-3"
-                      }`}
-                    >
-                      {paymentType === "dp" && (
-                        <span className="h-2 w-2 rounded-full bg-accent" />
-                      )}
-                    </span>
-                    <span className="min-w-0 flex-1">
-                      <span className="block text-sm font-semibold">Minimum DP</span>
-                      <span className="block text-[11px] text-ink-3">
-                        Lock seat dulu, sisa bayar belakangan
-                      </span>
-                    </span>
-                    <span className="shrink-0 font-mono text-sm font-bold text-ink">
-                      {formatIDR(event.minDpAmount)}
-                      <small className="text-[10px] text-ink-3 font-normal">DP</small>
-                    </span>
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={() => setPaymentType("full")}
-                    className={`flex items-center gap-3 rounded-xl border px-3 py-3 text-left transition-colors ${
-                      paymentType === "full"
-                        ? "border-lime/40 bg-lime/10 text-ink"
-                        : "border-edge bg-canvas/40 text-ink-2 hover:bg-elevated/30"
-                    }`}
-                  >
-                    <span
-                      className={`flex h-4 w-4 shrink-0 items-center justify-center rounded-full border-2 ${
-                        paymentType === "full" ? "border-lime" : "border-ink-3"
-                      }`}
-                    >
-                      {paymentType === "full" && (
-                        <span className="h-2 w-2 rounded-full bg-lime" />
-                      )}
-                    </span>
-                    <span className="min-w-0 flex-1">
-                      <span className="block text-sm font-semibold">Full Payment</span>
-                      <span className="block text-[11px] text-ink-3">
-                        Langsung lunas, no follow-up
-                      </span>
-                    </span>
-                    <span className="shrink-0 font-mono text-sm font-bold text-ink">
-                      {formatIDR(event.pricePerPerson)}
-                      <small className="text-[10px] text-ink-3 font-normal">Full</small>
-                    </span>
-                  </button>
-                </div>
+              {/* Payment notice */}
+              <div className="rounded-xl border border-lime/30 bg-lime/5 px-3 py-2.5 text-[11px] text-ink-2">
+                Pembayaran <b className="text-lime">full payment</b> langsung lunas saat checkout.
+                E-ticket & QR e-pass dikirim ke WhatsApp dan bisa di-download sebagai PDF.
               </div>
-
-              {/* Secret mode toggle */}
-              <div className="flex items-center gap-3 rounded-xl border border-edge bg-canvas/40 px-3 py-3">
-                <button
-                  type="button"
-                  role="switch"
-                  aria-checked={isSecret}
-                  onClick={() => setIsSecret(!isSecret)}
-                  className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer items-center rounded-full transition-colors ${
-                    isSecret ? "bg-accent-2" : "bg-elevated"
-                  }`}
-                >
-                  <span
-                    className={`inline-block h-4 w-4 rounded-full bg-white shadow transition-transform ${
-                      isSecret ? "translate-x-6" : "translate-x-1"
-                    }`}
-                  />
-                </button>
-                <span className="min-w-0 flex-1">
-                  <span className="block text-sm font-semibold text-ink">
-                    Secret Mode 🕵️
-                  </span>
-                  <span className="block text-[11px] text-ink-3">
-                    Tampil sebagai <b className="text-accent-2">Secret ✅</b> di daftar publik
-                  </span>
-                </span>
-              </div>
-
-              {isSecret && (
-                <span className="inline-flex items-center gap-1 rounded-full bg-accent-2/10 px-2.5 py-1 text-[11px] text-accent-2 ring-1 ring-inset ring-accent-2/20">
-                  <EyeOff className="h-3 w-3" /> Tampil: Secret ✅
-                </span>
-              )}
 
               {error && (
                 <p className="rounded-xl border border-danger/40 bg-danger/10 px-4 py-3 text-sm text-danger">
@@ -415,7 +292,7 @@ export function CheckoutSheet({ slot, event, onClose }: Props) {
                 ) : (
                   <Lock className="h-4 w-4" />
                 )}
-                Kunci Kursi (15 menit)
+                Kunci {quantity} Slot (15 menit)
               </button>
 
               <p className="text-center text-[11px] text-ink-3">
@@ -426,19 +303,13 @@ export function CheckoutSheet({ slot, event, onClose }: Props) {
 
           {/* ===== HOLD VIEW ===== */}
           {view === "hold" && holdData && (
-            <HoldView
-              holdData={holdData}
-              label={label}
-              slot={slot}
-              onPay={() => setView("payment")}
-            />
+            <HoldView holdData={holdData} quantity={quantity} onPay={() => setView("payment")} />
           )}
 
           {/* ===== PAYMENT VIEW ===== */}
           {view === "payment" && holdData && (
             <PaymentView
               holdData={holdData}
-              label={label}
               payMethod={payMethod}
               onSelectMethod={setPayMethod}
               pending={pending}
@@ -464,13 +335,11 @@ export function CheckoutSheet({ slot, event, onClose }: Props) {
 
 function HoldView({
   holdData,
-  label,
-  slot,
+  quantity,
   onPay,
 }: {
   holdData: HoldData;
-  label: string;
-  slot: SlotInfo;
+  quantity: number;
   onPay: () => void;
 }) {
   const { display, urgent } = useCountdown(holdData.expiresAt);
@@ -499,10 +368,8 @@ function HoldView({
         </div>
 
         <div className="mt-3 flex items-center justify-between text-xs text-ink-2">
-          <span>{label}</span>
-          <b className="font-mono text-ink">
-            {formatIDR(holdData.payableAmount)}
-          </b>
+          <span>{quantity} peserta</span>
+          <b className="font-mono text-ink">{formatIDR(holdData.payableAmount)}</b>
         </div>
 
         <div className="mt-3 h-1 w-full rounded-full bg-elevated/50">
@@ -512,8 +379,8 @@ function HoldView({
           />
         </div>
         <p className="mt-2 text-[11px] text-ink-3">
-          Kursi{" "}
-          <b className="text-warn">ditahan 15 menit</b>. Selesaikan pembayaran sebelum countdown habis, atau slot otomatis release.
+          Slot <b className="text-warn">ditahan 15 menit</b>. Selesaikan pembayaran sebelum countdown
+          habis, atau slot otomatis release.
         </p>
       </div>
 
@@ -534,7 +401,6 @@ function HoldView({
 
 function PaymentView({
   holdData,
-  label,
   payMethod,
   onSelectMethod,
   pending,
@@ -543,7 +409,6 @@ function PaymentView({
   onCancel,
 }: {
   holdData: HoldData;
-  label: string;
   payMethod: "qris" | "va";
   onSelectMethod: (m: "qris" | "va") => void;
   pending: boolean;
@@ -658,12 +523,30 @@ function TicketView({
   ticketData: TicketData;
   onClose: () => void;
 }) {
+  const [downloading, setDownloading] = useState(false);
+
+  const handleDownload = useCallback(() => {
+    setDownloading(true);
+    try {
+      downloadETicketPdf({
+        bookingCode: ticketData.bookingCode,
+        quantity: ticketData.quantity,
+        eventTitle: ticketData.eventTitle,
+        fullName: ticketData.fullName,
+        paidAmount: ticketData.paidAmount,
+        phoneNumber: ticketData.phoneNumber,
+      });
+    } finally {
+      setDownloading(false);
+    }
+  }, [ticketData]);
+
   return (
     <div className="space-y-4 text-center">
       <div className="rounded-2xl border border-edge bg-canvas p-5">
         <h4 className="text-base font-bold text-ink">🎉 Tiket Kamu Siap!</h4>
         <p className="mt-1 text-xs text-ink-3">
-          E-ticket & QR e-pass dikirim ke WhatsApp.
+          E-ticket & QR e-pass dikirim ke WhatsApp. Simpan PDF sebagai bukti masuk.
         </p>
 
         <div className="mx-auto mt-4 flex h-28 w-28 items-center justify-center rounded-xl bg-white">
@@ -673,32 +556,35 @@ function TicketView({
         <div className="mt-2 font-mono text-lg font-bold text-accent">
           {ticketData.bookingCode}
         </div>
-        <div className="font-mono text-xs text-ink-2">{ticketData.seatLabel}</div>
+        <div className="font-mono text-xs text-ink-2">{ticketData.quantity} peserta</div>
 
         <div className="mt-4 space-y-2 text-left text-xs">
           <Row label="Event" value={ticketData.eventTitle} />
-          <Row
-            label="Nama"
-            value={
-              ticketData.isSecret ? (
-                <span className="text-accent-2">Secret ✅</span>
-              ) : (
-                ticketData.fullName
-              )
-            }
-          />
-          <Row
-            label="Pembayaran"
-            value={ticketData.paymentType === "dp" ? "MIN DP" : "FULL"}
-          />
+          <Row label="Nama" value={ticketData.fullName} />
+          <Row label="Peserta" value={`${ticketData.quantity} orang`} />
+          <Row label="Pembayaran" value="FULL PAYMENT" />
           <Row label="Dibayar" value={formatIDR(ticketData.paidAmount)} />
           <Row label="WhatsApp" value={ticketData.phoneNumber} />
         </div>
       </div>
 
       <div className="inline-flex items-center gap-1.5 rounded-full bg-lime/10 px-3 py-1.5 text-[11px] font-medium text-lime ring-1 ring-inset ring-lime/20">
-        <MessageCircle className="h-3 w-3" /> Terkirim ke WhatsApp · simpan screenshot QR e-pass
+        <MessageCircle className="h-3 w-3" /> Terkirim ke WhatsApp
       </div>
+
+      <button
+        type="button"
+        disabled={downloading}
+        onClick={handleDownload}
+        className="flex w-full items-center justify-center gap-2 rounded-xl bg-lime px-4 py-3 text-sm font-bold text-canvas shadow-[0_0_24px_-8px_rgba(163,230,53,0.6)] transition-colors hover:bg-lime/90 disabled:opacity-50"
+      >
+        {downloading ? (
+          <Loader2 className="h-4 w-4 animate-spin" />
+        ) : (
+          <Download className="h-4 w-4" />
+        )}
+        Download E-Ticket (PDF)
+      </button>
 
       <button
         type="button"

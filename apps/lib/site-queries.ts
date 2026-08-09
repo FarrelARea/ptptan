@@ -1,8 +1,8 @@
-// Public (customer-facing) queries: event feed + masked seat map.
+// Public (customer-facing) queries: event feed + occupancy (count-only).
 import { prisma } from "@/lib/prisma";
 import { safeQuery, type QueryResult } from "@/lib/admin";
 import { autoCloseExpiredEvents } from "@/lib/admin-service";
-import type { PublicEventDetail, PublicSofa, PublicSlot, SiteEventCard } from "@/lib/types";
+import type { PublicEventDetail, SiteEventCard } from "@/lib/types";
 
 const ACTIVE_STATUSES = ["hold", "pending_payment", "confirmed"] as const;
 
@@ -17,28 +17,13 @@ export function getSiteEvents(): Promise<QueryResult<SiteEventCard[]>> {
     const events = await prisma.event.findMany({
       where: { status: { in: ["published", "active"] } },
       orderBy: [{ eventDate: "asc" }],
-      include: {
-        sofas: {
-          include: {
-            slots: { select: { status: true } },
-          },
-        },
-      },
     });
+    const occ = await buildSiteOccupancy(events.map((e) => e.id));
 
     return events.map((e) => {
-      let totalSeats = 0;
-      let bookedSeats = 0;
-      let lockedSeats = 0;
-
-      for (const sofa of e.sofas) {
-        totalSeats += sofa.slots.length;
-        for (const s of sofa.slots) {
-          if (s.status === "booked") bookedSeats++;
-          else if (s.status === "locked") lockedSeats++;
-        }
-      }
-
+      const o = occ.get(e.id);
+      const totalBooked = o?.confirmed ?? 0;
+      const activeHolds = (o?.hold ?? 0) + (o?.pending ?? 0);
       return {
         id: e.id,
         title: e.title,
@@ -46,102 +31,52 @@ export function getSiteEvents(): Promise<QueryResult<SiteEventCard[]>> {
         eventDate: e.eventDate.toISOString(),
         endTime: e.endTime?.toISOString() ?? null,
         pricePerPerson: e.pricePerPerson,
-        minDpAmount: e.minDpAmount,
         inclusions: e.inclusions,
         terms: e.terms,
-        totalSeats,
-        bookedSeats,
-        lockedSeats,
-        availableSeats: totalSeats - bookedSeats - lockedSeats,
+        capacity: e.capacity,
+        totalBooked,
+        activeHolds,
+        availableSeats: Math.max(0, e.capacity - totalBooked - activeHolds),
       };
     });
   });
 }
 
+async function buildSiteOccupancy(
+  eventIds: string[]
+): Promise<Map<string, { confirmed: number; hold: number; pending: number }>> {
+  const map = new Map<string, { confirmed: number; hold: number; pending: number }>();
+  if (eventIds.length === 0) return map;
+  const rows = await prisma.booking.groupBy({
+    by: ["eventId", "bookingStatus"],
+    where: { eventId: { in: eventIds }, bookingStatus: { in: [...ACTIVE_STATUSES] } },
+    _sum: { quantity: true },
+  });
+  for (const r of rows) {
+    const entry = map.get(r.eventId) ?? { confirmed: 0, hold: 0, pending: 0 };
+    if (r.bookingStatus === "confirmed") entry.confirmed += r._sum.quantity ?? 0;
+    else if (r.bookingStatus === "hold") entry.hold += r._sum.quantity ?? 0;
+    else if (r.bookingStatus === "pending_payment") entry.pending += r._sum.quantity ?? 0;
+    map.set(r.eventId, entry);
+  }
+  return map;
+}
+
 // ---------------------------------------------------------------------------
-// Event detail with masked seat map (docs B.5.1)
+// Event detail with masked occupancy (count-only)
 // ---------------------------------------------------------------------------
 
 export function getSiteEvent(id: string): Promise<QueryResult<PublicEventDetail>> {
   return safeQuery(async () => {
     await autoCloseExpiredEvents();
 
-    const event = await prisma.event.findUnique({
-      where: { id },
-      select: {
-        id: true,
-        title: true,
-        venueName: true,
-        eventDate: true,
-        endTime: true,
-        pricePerPerson: true,
-        minDpAmount: true,
-        inclusions: true,
-        terms: true,
-        status: true,
-        sofas: {
-          orderBy: { position: "asc" },
-          select: {
-            id: true,
-            sofaName: true,
-            position: true,
-            slots: {
-              orderBy: { slotNumber: "asc" },
-              select: {
-                id: true,
-                slotNumber: true,
-                status: true,
-                lockedUntil: true,
-                isSecret: true,
-                bookings: {
-                  where: { bookingStatus: { in: [...ACTIVE_STATUSES] } },
-                  take: 1,
-                  select: { isSecret: true, user: { select: { fullName: true } } },
-                },
-              },
-            },
-          },
-        },
-      },
-    });
-
+    const event = await prisma.event.findUnique({ where: { id } });
     if (!event) throw new Error("NOT_FOUND");
 
-    let totalSeats = 0;
-    let bookedSeats = 0;
-    let lockedSeats = 0;
-
-    const sofas: PublicSofa[] = event.sofas.map((sofa) => {
-      const slots: PublicSlot[] = sofa.slots.map((slot) => {
-        totalSeats += 1;
-        if (slot.status === "booked") bookedSeats += 1;
-        else if (slot.status === "locked") lockedSeats += 1;
-
-        const active = slot.bookings[0];
-        const displayName =
-          slot.status === "booked"
-            ? active?.isSecret
-              ? "Secret ✅"
-              : (active?.user.fullName ?? null)
-            : null;
-
-        return {
-          id: slot.id,
-          slotNumber: slot.slotNumber,
-          status: slot.status as PublicSlot["status"],
-          lockedUntil: slot.lockedUntil?.toISOString() ?? null,
-          isSecret: slot.isSecret,
-          displayName,
-        };
-      });
-
-      return {
-        id: sofa.id,
-        sofaName: sofa.sofaName,
-        position: sofa.position,
-        slots,
-      };
-    });
+    const occ = await buildSiteOccupancy([id]);
+    const o = occ.get(id) ?? { confirmed: 0, hold: 0, pending: 0 };
+    const totalBooked = o.confirmed;
+    const activeHolds = o.hold + o.pending;
 
     return {
       event: {
@@ -151,18 +86,17 @@ export function getSiteEvent(id: string): Promise<QueryResult<PublicEventDetail>
         eventDate: event.eventDate.toISOString(),
         endTime: event.endTime?.toISOString() ?? null,
         pricePerPerson: event.pricePerPerson,
-        minDpAmount: event.minDpAmount,
+        capacity: event.capacity,
         inclusions: event.inclusions,
         terms: event.terms,
         status: event.status,
       },
       occupancy: {
-        totalSeats,
-        bookedSeats,
-        lockedSeats,
-        availableSeats: totalSeats - bookedSeats - lockedSeats,
+        capacity: event.capacity,
+        totalBooked,
+        activeHolds,
+        availableSeats: Math.max(0, event.capacity - totalBooked - activeHolds),
       },
-      sofas,
     };
   });
 }

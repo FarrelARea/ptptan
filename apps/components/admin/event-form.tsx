@@ -33,7 +33,6 @@ export function EventForm() {
     eventDate: "",
     endTime: "",
     pricePerPerson: "175000",
-    minDpAmount: "100000",
     inclusions: "",
     terms: "",
     status: "draft" as "draft" | "published",
@@ -57,10 +56,7 @@ export function EventForm() {
       return;
     }
     const price = Number(form.pricePerPerson);
-    const dp = Number(form.minDpAmount);
     if (!Number.isFinite(price) || price <= 0) return setError("Harga per orang harus > 0.");
-    if (!Number.isFinite(dp) || dp < 0 || dp > price)
-      return setError("Min DP harus antara 0 dan harga per orang.");
     if (!Number.isFinite(capacity) || capacity < MIN_CAPACITY || capacity > MAX_CAPACITY)
       return setError(`Kapasitas harus antara ${MIN_CAPACITY} dan ${MAX_CAPACITY}.`);
 
@@ -71,11 +67,10 @@ export function EventForm() {
         eventDate: form.eventDate,
         endTime: form.endTime,
         pricePerPerson: price,
-        minDpAmount: dp,
+        capacity,
         inclusions: form.inclusions.trim() || null,
         terms: form.terms.trim() || null,
         status: form.status,
-        sofas: [{ capacity }],
       });
       if (!res.ok) {
         setError(res.error ?? "Gagal menyimpan event.");
@@ -137,16 +132,6 @@ export function EventForm() {
               className={inputClass}
               value={form.pricePerPerson}
               onChange={(e) => set("pricePerPerson", e.target.value)}
-            />
-          </Field>
-          <Field label="Min DP (Rp)">
-            <input
-              type="number"
-              min={0}
-              step={1000}
-              className={inputClass}
-              value={form.minDpAmount}
-              onChange={(e) => set("minDpAmount", e.target.value)}
             />
           </Field>
           <Field label="Inclusions">

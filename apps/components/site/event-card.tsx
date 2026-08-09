@@ -1,16 +1,16 @@
 import Link from "next/link";
-import { MapPin, Calendar, Zap, EyeOff, Clock } from "lucide-react";
+import { MapPin, Calendar, Zap } from "lucide-react";
 import { formatIDR, formatDate, formatTime } from "@/lib/format";
 import type { SiteEventCard as SiteEventCardType } from "@/lib/types";
 
 export function EventCard({ event }: { event: SiteEventCardType }) {
   const occupancyPct =
-    event.totalSeats > 0
-      ? Math.round((event.bookedSeats / event.totalSeats) * 100)
+    event.capacity > 0
+      ? Math.round((event.totalBooked / event.capacity) * 100)
       : 0;
   const lockedPct =
-    event.totalSeats > 0
-      ? Math.round((event.lockedSeats / event.totalSeats) * 100)
+    event.capacity > 0
+      ? Math.round((event.activeHolds / event.capacity) * 100)
       : 0;
 
   return (
@@ -50,10 +50,7 @@ export function EventCard({ event }: { event: SiteEventCardType }) {
           </span>
         ) : null}
         <span className="inline-flex items-center gap-1 rounded-full bg-accent/10 px-2.5 py-0.5 text-[11px] font-medium text-accent ring-1 ring-inset ring-accent/20">
-          <Zap className="h-3 w-3" /> Live Seat Map
-        </span>
-        <span className="inline-flex items-center gap-1 rounded-full bg-accent-2/10 px-2.5 py-0.5 text-[11px] font-medium text-accent-2 ring-1 ring-inset ring-accent-2/20">
-          <EyeOff className="h-3 w-3" /> Secret Mode
+          <Zap className="h-3 w-3" /> Peserta
         </span>
       </div>
 
@@ -71,11 +68,11 @@ export function EventCard({ event }: { event: SiteEventCardType }) {
         </div>
         <div className="mt-1.5 flex items-center justify-between text-[11px]">
           <span className="text-ink-2">
-            {event.bookedSeats}/{event.totalSeats} seats terisi
+            {event.totalBooked}/{event.capacity} peserta terisi
           </span>
           <span className="font-mono text-ink-3">
             {event.availableSeats > 0 ? (
-              `${event.availableSeats} seat tersisa`
+              `${event.availableSeats} slot tersisa`
             ) : (
               <span className="text-danger">Full</span>
             )}

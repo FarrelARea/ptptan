@@ -15,7 +15,7 @@ export default async function AdminEventsPage() {
   if (!res.ok) {
     return (
       <div className="space-y-6">
-        <PageHeader title="Events" subtitle="Kelola event, sofa, dan publikasi" />
+        <PageHeader title="Events" subtitle="Kelola event, kapasitas, dan publikasi" />
         <DbUnavailable error={res.error} />
       </div>
     );
@@ -27,7 +27,7 @@ export default async function AdminEventsPage() {
     <div className="space-y-6">
       <PageHeader
         title="Events"
-        subtitle="Kelola event, sofa, dan publikasi"
+        subtitle="Kelola event, kapasitas, dan publikasi"
         actions={
           <Link
             href="/admin/events/new"
@@ -41,7 +41,7 @@ export default async function AdminEventsPage() {
       {events.length === 0 ? (
         <EmptyState
           title="Belum ada event"
-          description="Buat event pertama — tentukan venue, harga, DP, dan konfigurasi sofa."
+          description="Buat event pertama — tentukan venue, harga, DP, dan kapasitas."
         >
           <Link
             href="/admin/events/new"
@@ -77,7 +77,7 @@ export default async function AdminEventsPage() {
                     <td className="whitespace-nowrap px-4 py-3 text-ink-2">{formatDate(e.eventDate)}</td>
                     <td className="px-4 py-3">
                       <div className="w-44">
-                        <OccupancyBar booked={e.bookedSeats} locked={e.lockedSeats} total={e.totalSeats} />
+                        <OccupancyBar booked={e.totalBooked} locked={e.activeHolds} total={e.capacity} />
                       </div>
                     </td>
                     <td className="whitespace-nowrap px-4 py-3 font-mono text-xs text-lime">{formatIDR(e.collected)}</td>
@@ -103,7 +103,7 @@ export default async function AdminEventsPage() {
                     {formatDate(e.eventDate)} · {e.venueName}
                   </div>
                 </Link>
-                <OccupancyBar booked={e.bookedSeats} locked={e.lockedSeats} total={e.totalSeats} />
+                <OccupancyBar booked={e.totalBooked} locked={e.activeHolds} total={e.capacity} />
                 <div className="flex items-center justify-between">
                   <span className="font-mono text-xs text-lime">{formatIDR(e.collected)}</span>
                   <StatusBadge label={e.statusLabel} tone={e.statusTone as Tone} />

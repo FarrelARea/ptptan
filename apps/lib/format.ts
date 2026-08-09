@@ -38,6 +38,8 @@ export function formatIDR(n: number): string {
   }).format(n);
 }
 
+const APP_TIMEZONE = "Asia/Jakarta";
+
 export function formatDateTime(d: Date | string | null | undefined): string {
   if (!d) return "—";
   const date = typeof d === "string" ? new Date(d) : d;
@@ -46,6 +48,7 @@ export function formatDateTime(d: Date | string | null | undefined): string {
     month: "short",
     hour: "2-digit",
     minute: "2-digit",
+    timeZone: APP_TIMEZONE,
   }).format(date);
 }
 
@@ -57,6 +60,7 @@ export function formatDate(d: Date | string | null | undefined): string {
     day: "2-digit",
     month: "short",
     year: "numeric",
+    timeZone: APP_TIMEZONE,
   }).format(date);
 }
 
@@ -66,20 +70,11 @@ export function formatTime(d: Date | string | null | undefined): string {
   return new Intl.DateTimeFormat("id-ID", {
     hour: "2-digit",
     minute: "2-digit",
+    timeZone: APP_TIMEZONE,
   }).format(date);
 }
 
 /** 'SOFA 3' → 3 ; falls back to position+1 */
-export function sofaNumber(sofaName: string, position: number): number {
-  const m = /(\d+)\s*$/.exec(sofaName.trim());
-  return m ? Number(m[1]) : position + 1;
-}
-
-/** Mockup seat label: S1·01 */
-export function seatLabel(sofaName: string, position: number, slotNumber: number): string {
-  return `S${sofaNumber(sofaName, position)}·${String(slotNumber).padStart(2, "0")}`;
-}
-
 export type BookingStatusKey =
   | "hold"
   | "pending_payment"
@@ -103,8 +98,6 @@ export type EventStatusKey =
 
 export function bookingStatusMeta(
   status: BookingStatusKey,
-  paidAmount: number,
-  totalAmount: number
 ): { label: string; tone: Tone } {
   switch (status) {
     case "hold":
@@ -112,9 +105,7 @@ export function bookingStatusMeta(
     case "pending_payment":
       return { label: "PENDING", tone: "warn" };
     case "confirmed":
-      return paidAmount >= totalAmount
-        ? { label: "PAID", tone: "lime" }
-        : { label: "DP PAID", tone: "warn" };
+      return { label: "PAID", tone: "lime" };
     case "cancelled":
       return { label: "CANCELLED", tone: "muted" };
     case "refunded":
@@ -136,12 +127,4 @@ export const PAYMENT_STATUS_META: Record<PaymentStatusKey, { label: string; tone
   settled: { label: "SETTLED", tone: "lime" },
   failed: { label: "FAILED", tone: "rose" },
   refunded: { label: "REFUNDED", tone: "fuchsia" },
-};
-
-/** Slot fill (gradient) classes per state, matching docs D.1.2 */
-export const SLOT_FILL: Record<"available" | "locked" | "booked" | "secret", string> = {
-  available: "bg-[linear-gradient(180deg,#052e16,#166534)]",
-  locked: "bg-[linear-gradient(180deg,#422006,#78350f)]",
-  booked: "bg-[linear-gradient(180deg,#4c0519,#9f1239)]",
-  secret: "bg-[linear-gradient(180deg,#3b0764,#a21caf)]",
 };

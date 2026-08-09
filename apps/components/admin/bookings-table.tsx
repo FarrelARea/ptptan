@@ -74,10 +74,8 @@ export function BookingsTable({
     { key: "bookingCode", header: "Code" },
     { key: "guestName", header: "Guest" },
     { key: "phone", header: "WhatsApp" },
-    { key: "seat", header: "Seat" },
-    { key: "sofaName", header: "Sofa" },
+    { key: "quantity", header: "Pax" },
     { key: "statusLabel", header: "Status" },
-    { key: "paymentType", header: "Payment" },
     { key: "totalAmount", header: "Total" },
     { key: "paidAmount", header: "Paid" },
     { key: "eventTitle", header: "Event" },
@@ -107,7 +105,7 @@ export function BookingsTable({
               <tr className="border-b border-edge text-left text-[11px] uppercase tracking-[0.05em] text-ink-3">
                 <th className="px-4 py-2.5 font-semibold">Code</th>
                 <th className="px-4 py-2.5 font-semibold">Guest</th>
-                <th className="px-4 py-2.5 font-semibold">Seat</th>
+                <th className="px-4 py-2.5 font-semibold">Pax</th>
                 {showEvent && <th className="px-4 py-2.5 font-semibold">Event</th>}
                 <th className="px-4 py-2.5 font-semibold">Status</th>
                 <th className="px-4 py-2.5 font-semibold">Amount</th>
@@ -124,12 +122,12 @@ export function BookingsTable({
                   >
                     <td className="px-4 py-3 font-mono text-xs text-accent">{row.bookingCode}</td>
                     <td className="px-4 py-3">
-                      <div className="font-medium text-ink">
-                        {row.isSecret ? <SecretName /> : row.guestName}
-                      </div>
+                      <div className="font-medium text-ink">{row.guestName}</div>
                       <div className="font-mono text-[11px] text-ink-3">{row.phone}</div>
                     </td>
-                    <td className="px-4 py-3 font-mono text-xs text-ink-2">{row.seat}</td>
+                    <td className="px-4 py-3 font-mono text-xs text-ink-2">
+                      {row.quantity}×
+                    </td>
                     {showEvent && (
                       <td className="max-w-[180px] truncate px-4 py-3 text-ink-2">
                         {row.eventTitle}
@@ -173,14 +171,6 @@ export function BookingsTable({
         </div>
       )}
     </div>
-  );
-}
-
-function SecretName() {
-  return (
-    <span className="inline-flex items-center gap-1 text-accent-2">
-      Secret <span aria-label="terverifikasi">✅</span>
-    </span>
   );
 }
 

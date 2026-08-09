@@ -19,12 +19,10 @@ export function RecentPayouts({ payouts }: { payouts: PayoutRow[] }) {
           {payouts.map((p) => (
             <li key={p.id} className="flex items-center gap-3 px-4 py-3">
               <span className="flex h-8 w-8 flex-none items-center justify-center rounded-lg bg-elevated font-display text-sm font-bold text-accent">
-                {p.isSecret ? "🕵️" : p.guestName.charAt(0).toUpperCase()}
+                {p.guestName.charAt(0).toUpperCase()}
               </span>
               <span className="min-w-0 flex-1">
-                <b className="block truncate text-sm text-ink">
-                  {p.isSecret ? "Secret ✅" : p.guestName}
-                </b>
+                <b className="block truncate text-sm text-ink">{p.guestName}</b>
                 <span className="block truncate font-mono text-[11px] text-ink-3">
                   {p.bookingCode} · {p.paymentMethod ?? "—"}
                 </span>
@@ -32,7 +30,7 @@ export function RecentPayouts({ payouts }: { payouts: PayoutRow[] }) {
               <span className="text-right">
                 <b className="block font-mono text-xs text-lime">{formatIDR(p.amount)}</b>
                 <span className="block text-[10px] uppercase tracking-wide text-ink-3">
-                  {p.paymentType} · {formatDateTime(p.paidAt)}
+                  {formatDateTime(p.paidAt)}
                 </span>
               </span>
             </li>

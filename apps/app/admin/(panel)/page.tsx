@@ -29,7 +29,8 @@ export default async function AdminDashboardPage() {
   }
 
   const { kpis, featuredEvent, events, bookings, payouts } = res.data;
-  const totalBookedPct = kpis.totalSeats > 0 ? Math.round((kpis.bookedSeats / kpis.totalSeats) * 100) : 0;
+  const totalBookedPct =
+    kpis.totalCapacity > 0 ? Math.round((kpis.bookedGuests / kpis.totalCapacity) * 100) : 0;
 
   return (
     <div className="space-y-6">
@@ -52,7 +53,7 @@ export default async function AdminDashboardPage() {
           label="Terkumpul"
           value={formatIDR(kpis.collected)}
           valueClass="text-lime"
-          delta={`${kpis.bookedSeats}/${kpis.totalSeats} seats paid`}
+          delta={`${kpis.bookedGuests}/${kpis.totalCapacity} peserta terisi`}
         />
         <KpiCard
           label="Pending DP"
@@ -61,13 +62,13 @@ export default async function AdminDashboardPage() {
           delta="menunggu konfirmasi gateway"
         />
         <KpiCard
-          label="Seat Booked"
-          value={String(kpis.bookedSeats)}
+          label="Peserta Booked"
+          value={String(kpis.bookedGuests)}
           valueClass="text-accent"
-          delta={`${totalBookedPct}% dari total ${kpis.totalSeats}`}
+          delta={`${totalBookedPct}% dari total ${kpis.totalCapacity}`}
         />
         <KpiCard
-          label="Hold Aktif"
+          label="Hold / Pending"
           value={String(kpis.activeHolds)}
           valueClass="text-accent-2"
           delta="release < 15 mnt"
@@ -79,9 +80,9 @@ export default async function AdminDashboardPage() {
         <section className="rounded-2xl border border-edge bg-surface p-4">
           <OccupancyBar
             label={featuredEvent.title}
-            booked={featuredEvent.bookedSeats}
-            locked={featuredEvent.lockedSeats}
-            total={featuredEvent.totalSeats}
+            booked={featuredEvent.totalBooked}
+            locked={featuredEvent.activeHolds}
+            total={featuredEvent.capacity}
           />
         </section>
       ) : null}
@@ -124,7 +125,7 @@ export default async function AdminDashboardPage() {
                     </div>
                   </div>
                   <div className="w-40">
-                    <OccupancyBar booked={e.bookedSeats} locked={e.lockedSeats} total={e.totalSeats} />
+                    <OccupancyBar booked={e.totalBooked} locked={e.activeHolds} total={e.capacity} />
                   </div>
                   <span className="font-mono text-xs text-lime">{formatIDR(e.collected)}</span>
                   <StatusBadge label={e.statusLabel} tone={e.statusTone as Tone} />

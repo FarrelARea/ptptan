@@ -1,16 +1,14 @@
-// POST /api/v1/bookings/hold — atomic slot lock (docs C.2.1a, C.4).
+// POST /api/v1/bookings/hold — atomic capacity-constrained booking (count-only).
 import { NextRequest, NextResponse } from "next/server";
-import { holdSlot, validateHoldInput } from "@/lib/booking-service";
+import { holdBooking, validateHoldInput } from "@/lib/booking-service";
 
 export const dynamic = "force-dynamic";
 
 type HoldBody = {
   event_id?: string;
-  slot_id?: string;
+  quantity?: number;
   full_name?: string;
   phone_number?: string;
-  payment_type?: "dp" | "full";
-  is_secret?: boolean;
 };
 
 export async function POST(req: NextRequest) {
@@ -21,11 +19,9 @@ export async function POST(req: NextRequest) {
 
   const input = {
     eventId: body.event_id,
-    slotId: body.slot_id,
+    quantity: typeof body.quantity === "number" ? body.quantity : Number(body.quantity) || undefined,
     fullName: body.full_name,
     phoneNumber: body.phone_number,
-    paymentType: body.payment_type,
-    isSecret: body.is_secret ?? false,
   };
 
   const validation = validateHoldInput(input);
@@ -37,7 +33,7 @@ export async function POST(req: NextRequest) {
   const holdInput = input as import("@/lib/booking-service").HoldInput;
 
   try {
-    const result = await holdSlot(holdInput);
+    const result = await holdBooking(holdInput);
     return NextResponse.json(
       { ok: true, data: result },
       { status: 201 }
@@ -46,9 +42,9 @@ export async function POST(req: NextRequest) {
     const message = err instanceof Error ? err.message : String(err);
     const code = (err as { code?: string }).code;
 
-    if (code === "slot_taken") {
+    if (code === "capacity_exceeded") {
       return NextResponse.json(
-        { ok: false, error: "Kursi ini baru saja diambil orang lain.", code: "slot_taken" },
+        { ok: false, error: message, code: "capacity_exceeded" },
         { status: 409 }
       );
     }

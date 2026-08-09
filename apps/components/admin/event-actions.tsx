@@ -82,7 +82,7 @@ export function EventStatusActions({ event }: { event: EventSummary }) {
   };
 
   const remove = () => {
-    if (!window.confirm(`Hapus event "${event.title}" beserta semua sofas & slotnya?`)) return;
+    if (!window.confirm(`Hapus event "${event.title}" beserta semua bookingnya?`)) return;
     startTransition(async () => {
       const res = await deleteEventAction(event.id);
       if (res.ok) router.push("/admin/events");

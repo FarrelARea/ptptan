@@ -11,14 +11,10 @@ export type BookingStatusRow = {
   bookingCode: string;
   guestName: string;
   phone: string;
-  isSecret: boolean;
-  seat: string;
-  sofaName: string;
-  slotNumber: number;
+  quantity: number;
   status: BookingStatusKey;
   statusLabel: string;
   statusTone: Tone;
-  paymentType: "dp" | "full";
   totalAmount: number;
   paidAmount: number;
   createdAt: string;
@@ -29,11 +25,9 @@ export type BookingStatusRow = {
 export type PayoutRow = {
   id: string;
   guestName: string;
-  isSecret: boolean;
   bookingCode: string;
   paymentMethod: string | null;
   amount: number;
-  paymentType: "dp" | "full";
   paidAt: string;
   eventTitle: string;
 };
@@ -45,44 +39,49 @@ export type EventSummary = {
   eventDate: string;
   endTime: string | null;
   pricePerPerson: number;
-  minDpAmount: number;
+  capacity: number;
   status: EventStatusKey;
   statusLabel: string;
   statusTone: Tone;
-  totalSeats: number;
-  bookedSeats: number;
-  lockedSeats: number;
+  totalBooked: number;
+  activeHolds: number;
   availableSeats: number;
   collected: number;
   pending: number;
   createdAt: string;
 };
 
+export type WalletPayoutRow = {
+  id: string;
+  amount: number;
+  requestedBy: string | null;
+  note: string | null;
+  createdAt: string;
+};
+
+export type WalletData = {
+  snapshot: {
+    totalIn: number;
+    withdrawn: number;
+    available: number;
+    threshold: number;
+    canWithdraw: boolean;
+  };
+  payouts: WalletPayoutRow[];
+};
+
 export type DashboardData = {
   kpis: {
     collected: number;
     pending: number;
-    bookedSeats: number;
+    bookedGuests: number;
     activeHolds: number;
-    totalSeats: number;
+    totalCapacity: number;
   };
   featuredEvent: EventSummary | null;
   events: EventSummary[];
   bookings: BookingStatusRow[];
   payouts: PayoutRow[];
-};
-
-export type SofaMapRow = {
-  id: string;
-  sofaName: string;
-  position: number;
-  slots: {
-    id: string;
-    slotNumber: number;
-    status: "available" | "locked" | "booked" | "cancelled";
-    isSecret: boolean;
-    guestName: string | null;
-  }[];
 };
 
 // ---------------------------------------------------------------------------
@@ -96,29 +95,12 @@ export type SiteEventCard = {
   eventDate: string;
   endTime: string | null;
   pricePerPerson: number;
-  minDpAmount: number;
   inclusions: string | null;
   terms: string | null;
-  totalSeats: number;
-  bookedSeats: number;
-  lockedSeats: number;
+  capacity: number;
+  totalBooked: number;
+  activeHolds: number;
   availableSeats: number;
-};
-
-export type PublicSlot = {
-  id: string;
-  slotNumber: number;
-  status: "available" | "locked" | "booked" | "cancelled";
-  lockedUntil: string | null;
-  isSecret: boolean;
-  displayName: string | null; // real name or "Secret ✅" — only for booked slots
-};
-
-export type PublicSofa = {
-  id: string;
-  sofaName: string;
-  position: number;
-  slots: PublicSlot[];
 };
 
 export type PublicEventDetail = {
@@ -129,18 +111,17 @@ export type PublicEventDetail = {
     eventDate: string;
     endTime: string | null;
     pricePerPerson: number;
-    minDpAmount: number;
+    capacity: number;
     inclusions: string | null;
     terms: string | null;
     status: string;
   };
   occupancy: {
-    totalSeats: number;
-    bookedSeats: number;
-    lockedSeats: number;
+    capacity: number;
+    totalBooked: number;
+    activeHolds: number;
     availableSeats: number;
   };
-  sofas: PublicSofa[];
 };
 
 // ---------------------------------------------------------------------------
@@ -153,7 +134,7 @@ export type EventDetailData = {
     eventDate: string;
     endTime: string | null;
     pricePerPerson: number;
-    minDpAmount: number;
+    capacity: number;
     inclusions: string | null;
     terms: string | null;
     status: EventStatusKey;
@@ -162,12 +143,12 @@ export type EventDetailData = {
     createdAt: string;
   };
   occupancy: {
-    totalSeats: number;
-    bookedSeats: number;
-    lockedSeats: number;
+    capacity: number;
+    totalBooked: number;
+    activeHolds: number;
     availableSeats: number;
     collected: number;
     pending: number;
   };
-  sofas: SofaMapRow[];
+  bookings: BookingStatusRow[];
 };

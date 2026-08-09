@@ -11,11 +11,10 @@ export type CreateEventInput = {
   eventDate: string;
   endTime?: string | null;
   pricePerPerson: number;
-  minDpAmount: number;
+  capacity?: number;
   inclusions?: string | null;
   terms?: string | null;
   status?: "draft" | "published";
-  sofas?: { sofaName?: string; capacity?: number }[];
 };
 
 export type PatchEventInput = {
@@ -25,7 +24,7 @@ export type PatchEventInput = {
   eventDate?: string;
   endTime?: string | null;
   pricePerPerson?: number;
-  minDpAmount?: number;
+  capacity?: number;
   inclusions?: string | null;
   terms?: string | null;
 };
@@ -34,41 +33,20 @@ export type OverrideAction = "settle" | "release" | "cancel" | "refund";
 
 export async function createEvent(input: CreateEventInput) {
   const admin = await getOrCreateAdminUser();
-  return prisma.$transaction(async (tx) => {
-    const sofas = Array.isArray(input.sofas) && input.sofas.length > 0
-      ? input.sofas
-      : [{ sofaName: "SOFA 1", capacity: 8 }];
-
-    return tx.event.create({
-      data: {
-        createdBy: admin.id,
-        title: input.title,
-        venueName: input.venueName,
-        eventDate: new Date(input.eventDate),
-        endTime: input.endTime ? new Date(input.endTime) : null,
-        pricePerPerson: input.pricePerPerson,
-        minDpAmount: input.minDpAmount,
-        inclusions: input.inclusions?.trim() || null,
-        terms: input.terms?.trim() || null,
-        status: input.status ?? "draft",
-        sofas: {
-          create: sofas.map((sofa, i) => {
-            const capacity = Math.min(50, Math.max(1, Math.round(sofa.capacity ?? 1)));
-            return {
-              sofaName: (sofa.sofaName ?? "").trim() || `SOFA ${i + 1}`,
-              capacity,
-              position: i,
-              slots: {
-                create: Array.from({ length: capacity }, (_, j) => ({
-                  slotNumber: j + 1,
-                })),
-              },
-            };
-          }),
-        },
-      },
-      include: { sofas: { include: { _count: { select: { slots: true } } } } },
-    });
+  const capacity = Math.min(1000, Math.max(1, Math.round(input.capacity ?? 1)));
+  return prisma.event.create({
+    data: {
+      createdBy: admin.id,
+      title: input.title,
+      venueName: input.venueName,
+      eventDate: new Date(input.eventDate),
+      endTime: input.endTime ? new Date(input.endTime) : null,
+      pricePerPerson: input.pricePerPerson,
+      capacity,
+      inclusions: input.inclusions?.trim() || null,
+      terms: input.terms?.trim() || null,
+      status: input.status ?? "draft",
+    },
   });
 }
 
@@ -84,7 +62,9 @@ export async function updateEvent(id: string, patch: PatchEventInput) {
         ? { endTime: patch.endTime ? new Date(patch.endTime) : null }
         : {}),
       ...(patch.pricePerPerson !== undefined ? { pricePerPerson: patch.pricePerPerson } : {}),
-      ...(patch.minDpAmount !== undefined ? { minDpAmount: patch.minDpAmount } : {}),
+      ...(patch.capacity !== undefined
+        ? { capacity: Math.round(patch.capacity) }
+        : {}),
       ...(patch.inclusions !== undefined ? { inclusions: patch.inclusions } : {}),
       ...(patch.terms !== undefined ? { terms: patch.terms } : {}),
     },
@@ -112,7 +92,6 @@ export async function autoCloseExpiredEvents() {
 export async function overrideBooking(id: string, action: OverrideAction, note = "") {
   const booking = await prisma.booking.findUnique({
     where: { id },
-    include: { slot: true },
   });
   if (!booking) throw new Error("Booking not found");
 
@@ -133,10 +112,6 @@ export async function overrideBooking(id: string, action: OverrideAction, note =
           where: { id },
           data: { bookingStatus: "confirmed", paidAmount: booking.totalAmount, confirmedAt: now },
         });
-        await tx.slot.update({
-          where: { id: booking.slotId },
-          data: { status: "booked", isSecret: booking.isSecret },
-        });
         await audit(tx, "payment_settled");
         await audit(tx, "booking_confirmed");
         await audit(tx, "admin_override");
@@ -145,21 +120,15 @@ export async function overrideBooking(id: string, action: OverrideAction, note =
     case "release": {
       return prisma.$transaction(async (tx) => {
         await tx.booking.update({ where: { id }, data: { bookingStatus: "cancelled" } });
-        await tx.slot.update({
-          where: { id: booking.slotId },
-          data: { status: "available", lockedUntil: null },
-        });
         await audit(tx, "hold_released");
+        await audit(tx, "admin_override");
       });
     }
     case "cancel": {
       return prisma.$transaction(async (tx) => {
         await tx.booking.update({ where: { id }, data: { bookingStatus: "cancelled" } });
-        await tx.slot.update({
-          where: { id: booking.slotId },
-          data: { status: "available", lockedUntil: null },
-        });
         await audit(tx, "booking_cancelled");
+        await audit(tx, "admin_override");
       });
     }
     case "refund": {
@@ -169,10 +138,6 @@ export async function overrideBooking(id: string, action: OverrideAction, note =
           data: { status: "refunded" },
         });
         await tx.booking.update({ where: { id }, data: { bookingStatus: "refunded" } });
-        await tx.slot.update({
-          where: { id: booking.slotId },
-          data: { status: "available", lockedUntil: null },
-        });
         await audit(tx, "refund_issued");
         await audit(tx, "admin_override");
       });

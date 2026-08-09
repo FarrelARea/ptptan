@@ -17,8 +17,8 @@ export default async function SiteHomePage() {
           Cari party, kunci sofa-mu.
         </h1>
         <p className="mt-2 text-sm text-ink-2">
-          Ganti list WhatsApp yang berantakan. Pilih seat langsung di peta, bayar
-          DP/full, e-ticket langsung ke WhatsApp.
+          Ganti list WhatsApp yang berantakan. Pilih jumlah peserta, bayar
+          full payment, e-ticket langsung ke WhatsApp.
         </p>
         <p className="mt-4 rounded-xl border border-danger/30 bg-danger/10 px-4 py-3 text-sm text-danger">
           Database tidak tersedia. Pastikan PostgreSQL berjalan lalu jalankan{" "}
@@ -45,8 +45,8 @@ export default async function SiteHomePage() {
           Cari party, <span className="text-accent">kunci sofa</span>-mu.
         </h1>
         <p className="mx-auto mt-3 max-w-md text-sm text-ink-2">
-          Ganti list WhatsApp yang berantakan. Pilih seat langsung di peta, bayar
-          DP/full, e-ticket langsung ke WhatsApp.
+          Ganti list WhatsApp yang berantakan. Pilih jumlah peserta, bayar
+          full payment, e-ticket langsung ke WhatsApp.
         </p>
       </section>
 
